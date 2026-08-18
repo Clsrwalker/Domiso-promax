@@ -2,7 +2,7 @@
 param(
     [Parameter()]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version = '4.0.5'
+    [string]$Version = '4.0.7'
 )
 
 Set-StrictMode -Version Latest

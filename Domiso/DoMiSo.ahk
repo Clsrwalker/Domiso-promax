@@ -17,6 +17,10 @@ if A_Args.Length() > 0
 {
 	for n, param in A_Args
 	{
+		if(param=="--output-mute-self-test") {
+			output_mute_self_test()
+			ExitApp
+		}
 		if(param=="--voice-self-test") {
 			voice_self_test()
 			ExitApp
@@ -56,7 +60,7 @@ if A_Args.Length() > 0
 ;@Ahk2Exe-SetCompanyName HelloWorks
 ;@Ahk2Exe-SetName Domiso Live Ensemble
 ;@Ahk2Exe-SetDescription Domiso unknown-song live ensemble
-;@Ahk2Exe-SetVersion 4.0.5.0
+;@Ahk2Exe-SetVersion 4.0.7.0
 ;@Ahk2Exe-SetMainIcon domiso_game_music.ico
 ;@Ahk2Exe-ExeName Domiso
 
@@ -95,6 +99,8 @@ plain_content:=""
 isBtn1Playing:=0
 isBtn2Playing:=0
 isBtn1Paused:=0
+score_output_muted:=0
+score_output_suppressed_until_ms:=0
 genshin_pause_offset:=0
 genshin_resume_array:=Array()
 playback_total_ms:=0
@@ -309,6 +315,10 @@ voice_event_allowed(elem, mode := "")
 		mode := voice_active_mode
 	if(mode = "full")
 		return 1
+	; Keep the user's F6 state across score changes.  A score without the
+	; selected Voice markers plays safely in FULL instead of becoming silent.
+	if(!voice_target_available(mode))
+		return 1
 	return (voice_event_mask(elem) & voice_mode_mask(mode)) != 0
 }
 
@@ -384,18 +394,11 @@ voice_record_note(mask)
 
 voice_resolve_finalize()
 {
-	global voice_marker_present, voice_active_mode, voice_pending_mode
-	if(!voice_marker_present)
-	{
+	global voice_active_mode, voice_pending_mode
+	if(voice_active_mode != "full" && !voice_mode_is_target(voice_active_mode))
 		voice_active_mode := "full"
-		voice_pending_mode := ""
-		voice_switch_update_button()
-		voice_target_update_control()
-		return
-	}
-	if(voice_active_mode != "full" && !voice_target_available(voice_active_mode))
-		voice_active_mode := "full"
-	if(voice_pending_mode != "" && !voice_target_available(voice_pending_mode))
+	if(voice_pending_mode != "" && voice_pending_mode != "full"
+	&& !voice_mode_is_target(voice_pending_mode))
 		voice_pending_mode := ""
 	voice_switch_update_button()
 	voice_target_update_control()
@@ -404,7 +407,10 @@ voice_resolve_finalize()
 voice_reset_for_new_score()
 {
 	global voice_active_mode, voice_pending_mode
-	voice_active_mode := "full"
+	; Historical function name: score changes now preserve the F6 state.  If a
+	; live switch was waiting for the next onset, preserve what the button showed.
+	if(voice_pending_mode != "")
+		voice_active_mode := voice_pending_mode
 	voice_pending_mode := ""
 	voice_switch_update_button()
 }
@@ -475,11 +481,6 @@ voice_toggle(source := "")
 		statubar_txt("Voice switch is not used by MIDI Listen")
 		return 0
 	}
-	if(!voice_marker_present)
-	{
-		statubar_txt("Voice switch unavailable: no Voice A/B/C labels in this TXT")
-		return 0
-	}
 	baseMode := voice_pending_mode != "" ? voice_pending_mode : voice_active_mode
 	nextMode := baseMode = "full" ? voice_target_mode : "full"
 	return voice_request_mode(nextMode, source)
@@ -526,6 +527,52 @@ voice_cycle_target(source := "")
 }
 
 ;@Ahk2Exe-IgnoreBegin
+output_mute_self_test()
+{
+	global score_output_muted, score_output_suppressed_until_ms
+	global isBtn1Playing, isBtn1Paused, voice_active_mode, voice_pending_mode
+
+	isBtn1Playing := 1
+	isBtn1Paused := 0
+	voice_active_mode := "full"
+	voice_pending_mode := "accompaniment"
+	score_output_muted := 0
+	score_output_suppressed_until_ms := 0
+
+	if(!score_output_allowed())
+		output_mute_self_test_fail("initial output state")
+	score_output_set_muted(1, 0, 0)
+	if(score_output_allowed() || !isBtn1Playing || isBtn1Paused)
+		output_mute_self_test_fail("mute transition")
+	if(voice_active_mode != "full" || voice_pending_mode != "accompaniment")
+		output_mute_self_test_fail("F6 state isolation while muted")
+	score_output_record_suppressed({"delay":1200, "time":350, "note":"q"})
+	if(score_output_suppressed_until_ms != 1550)
+		output_mute_self_test_fail("suppressed duration guard")
+	score_output_set_muted(0, 0, 0)
+	if(!score_output_allowed() || score_output_suppressed_until_ms != 1550)
+		output_mute_self_test_fail("unmute without catch-up")
+	score_output_set_muted(1, 0, 0)
+	score_output_prepare_play()
+	if(!score_output_muted || score_output_suppressed_until_ms != 0)
+		output_mute_self_test_fail("persistent mute across playback lifecycle")
+	if(voice_active_mode != "full" || voice_pending_mode != "accompaniment")
+		output_mute_self_test_fail("F6 state preserved after reset")
+	isBtn1Playing := 0
+	score_output_mute_toggle("self-test", 0)
+	if(score_output_muted)
+		output_mute_self_test_fail("idle F5 toggle")
+
+	FileAppend, % "PASS: Domiso Output Mute AHK runtime self-test`n", *
+	ExitApp, 0
+}
+
+output_mute_self_test_fail(detail)
+{
+	FileAppend, % "FAIL: " detail "`n", *
+	ExitApp, 2
+}
+
 voice_self_test()
 {
 	global voice_active_mode, voice_pending_mode, voice_target_mode
@@ -537,6 +584,11 @@ voice_self_test()
 	eventB := {"delay":30, "time":200, "note":"q", "pitch":60, "voiceMask":2}
 	eventC := {"delay":100, "time":100, "note":"w", "pitch":48, "voiceMask":4}
 	eventU := {"delay":200, "time":100, "note":"e", "pitch":55, "voiceMask":8}
+	voice_marker_present := 1
+	voice_count_a := 1
+	voice_count_b := 1
+	voice_count_c := 1
+	voice_count_u := 1
 
 	voice_active_mode := "full"
 	if(!voice_event_allowed(eventA) || !voice_event_allowed(eventU))
@@ -545,6 +597,16 @@ voice_self_test()
 	if(voice_event_allowed(eventA) || !voice_event_allowed(eventB)
 	|| !voice_event_allowed(eventC) || voice_event_allowed(eventU))
 		voice_self_test_fail("B+C filter")
+	voice_marker_present := 0
+	if(!voice_event_allowed(eventU))
+		voice_self_test_fail("missing marker FULL fallback")
+	voice_resolve_finalize()
+	if(voice_active_mode != "accompaniment")
+		voice_self_test_fail("cross-score active mode persistence")
+	voice_pending_mode := "melody"
+	voice_reset_for_new_score()
+	if(voice_active_mode != "melody" || voice_pending_mode != "")
+		voice_self_test_fail("cross-score pending mode persistence")
 
 	voice_parse_begin()
 	if(!voice_parse_line_marker("; Voice A Melody") || voice_current_mask != 1)
@@ -1620,7 +1682,7 @@ struggle_play_wrong_note(startIndex, count, metrics)
 		wrongNote := preferredDirection < 0 ? upperNote : lowerNote
 	if(wrongNote = "" || !chord_humanize_target_active())
 		return 0
-	game_note_send_fast(wrongNote, "tap")
+	score_output_tap_fast(wrongNote)
 	return 1
 }
 
@@ -1743,7 +1805,7 @@ human_play_fake_start(startIndex, count, metrics)
 	}
 	if(leadNote = "" || !chord_humanize_target_active())
 		return 0
-	game_note_send_fast(leadNote, "tap")
+	score_output_tap_fast(leadNote)
 	Random, pauseRatio, 32, 62
 	pauseMs := struggle_clamp(metrics.beatMs * pauseRatio / 100.0, 170, 420)
 	struggle_handled_index := startIndex
@@ -3071,6 +3133,80 @@ queue_game_note(noteTune, noteTime)
 	voice_record_note(voice_current_mask)
 }
 
+score_output_allowed()
+{
+	global score_output_muted
+	return !score_output_muted
+}
+
+score_output_record_suppressed(elem)
+{
+	global score_output_suppressed_until_ms
+	if(!IsObject(elem))
+		return
+	startMs := elem.HasKey("delay") ? elem.delay + 0 : 0
+	durationMs := elem.HasKey("time") ? elem.time + 0 : 0
+	endMs := startMs + Max(0, durationMs)
+	if(endMs > score_output_suppressed_until_ms)
+		score_output_suppressed_until_ms := endMs
+}
+
+score_output_capture_pressed_end()
+{
+	global genshin_pressed_array
+	For _, elem in genshin_pressed_array
+		score_output_record_suppressed(elem)
+}
+
+score_output_prepare_play()
+{
+	global score_output_suppressed_until_ms
+	score_output_suppressed_until_ms := 0
+	score_output_mute_update_button()
+}
+
+score_output_set_muted(muted, announce := 1, releaseNotes := 1)
+{
+	global score_output_muted, isBtn1Playing
+	newState := muted ? 1 : 0
+	if(newState = score_output_muted)
+	{
+		score_output_mute_update_button()
+		return score_output_muted
+	}
+	score_output_muted := newState
+	if(score_output_muted && releaseNotes)
+	{
+		score_output_capture_pressed_end()
+		genshin_release_all_notes()
+	}
+	score_output_mute_update_button()
+	if(announce)
+	{
+		if(score_output_muted)
+			statubar_txt("Output MUTED | F9 game keys suppressed | F5 Sound On")
+		else if(isBtn1Playing)
+			statubar_txt("Output ON | resumed @" playback_format_ms(playback_get_current_ms()))
+		else
+			statubar_txt("Output ON | F9 game keys enabled")
+	}
+	return score_output_muted
+}
+
+score_output_mute_toggle(source := "", announce := 1)
+{
+	global isBtn1Playing, score_output_muted
+	return score_output_set_muted(!score_output_muted, announce, isBtn1Playing)
+}
+
+score_output_tap_fast(note)
+{
+	if(!score_output_allowed())
+		return 0
+	game_note_send_fast(note, "tap")
+	return 1
+}
+
 note_release(elem)
 {
 	global sendHistory, deltaMS, genshin_pressed_array, gDebug
@@ -3102,6 +3238,11 @@ note_play(elem)
 	global sendHistory, deltaMS, genshin_pressed_array, gDebug
 	if(!voice_event_allowed(elem))
 		return 0
+	if(!score_output_allowed())
+	{
+		score_output_record_suppressed(elem)
+		return 0
+	}
 	send_key:=""
 	holdMinMs := play_hold_min_ms()
 	if (elem.HasKey("humanized") || elem.HasKey("resume") || elem.time >= holdMinMs)
@@ -3294,7 +3435,8 @@ if(!global_mode) {
 if((genshin_pressed_p > genshin_play_array.Length()
 and genshin_pressed_array.Length() == 0
 and chord_humanize_pending_array.Length() == 0
-and human_play_pending_array.Length() == 0)
+and human_play_pending_array.Length() == 0
+and playback_get_current_ms() >= score_output_suppressed_until_ms)
 or (!global_mode && !genshin_win_hwnd))
 {
 	playback_seek_ms := playback_get_current_ms()
@@ -4059,6 +4201,7 @@ genshin_play(targetMs := 0, resetLive := 1)
 		Return
 	}
 	targetMs := playback_clamp_ms(targetMs)
+	score_output_prepare_play()
 	genshin_pressed_array := Array()
 	chord_humanize_clear_pending(1)
 	struggle_reset_runtime(1)
@@ -4105,6 +4248,7 @@ genshin_stop(clearPause := 1, keepPosition := 0)
 	global isBtn1Playing, isBtn1Paused, genshin_pause_offset, genshin_resume_array, gDebug, sendHistory, Notes
 	global playback_seek_ms, playback_pending_seek_ms
 	isBtn1Playing:=0
+	score_output_prepare_play()
 	if(clearPause) {
 		isBtn1Paused:=0
 		genshin_pause_offset:=0
@@ -4335,6 +4479,19 @@ Return
 
 func_btn_list:
 txt_list_show()
+Return
+
+func_btn_output_mute:
+Thread, NoTimers
+wasPlaying := isBtn1Playing
+if(wasPlaying)
+{
+	targetHwnd := global_mode ? domiso_active_hwnd : game_profile_window_exist()
+	if(targetHwnd)
+		WinActivate, ahk_id %targetHwnd%
+}
+score_output_mute_toggle("ui")
+Thread, NoTimers, false
 Return
 
 func_btn_voice_switch:
@@ -4828,12 +4985,14 @@ log_flush()
 ExitApp
 
 ;@Ahk2Exe-IgnoreBegin
-F5::ExitApp
 ^!F6::Reload
 ;@Ahk2Exe-IgnoreEnd
 
 F4::ensemble_toggle()
 +F4::ensemble_piano_output_test()
+F5::
+score_output_mute_toggle("F5")
+Return
 F6::
 voice_toggle("F6")
 Return

@@ -24,7 +24,14 @@ This folder is a Neverness To Everness focused DoMiSo fork. It keeps the newer p
 3. Paste a DoMiSo score, or use `File` to open a `txt` / `dms` file.
 4. Use `Listen` for MIDI preview.
 5. Use `Play` to auto-play into the game.
-6. Hotkeys: `F4` live accompaniment, `Shift+F4` one-key output probe, `F6` voice switch, `Shift+F6` choose the target voice, `F7` pause, `F8` stop/reset, `F9` start from beginning, `F10` resume, `F11` Human Play, and `F12` Human Chord.
+6. Hotkeys: `F4` live accompaniment, `Shift+F4` one-key output probe, `F5` mute/resume F9 game-key output, `F6` voice switch, `Shift+F6` choose the target voice, `F7` pause, `F8` stop/reset, `F9` start from beginning, `F10` resume, `F11` Human Play, and `F12` Human Chord.
+
+## Output Mute (F5)
+
+- Press `F5` or click `Mute OFF / ON` at any time to suppress or restore F9 game-key output. The F5 button is on the same mode row as F6, F11, and F12. The playhead and progress bar keep moving while muted.
+- Restoring output starts with the next scheduled score event at the current position; skipped notes are never replayed or caught up.
+- F5 does not pause the score and does not affect F4 live accompaniment, MIDI Listen, or manual keyboard input. F6 voice changes still commit at the next score onset while muted, so output resumes with the currently selected voice.
+- F5, F6, F11, and F12 keep their current state when loading, editing, or switching scores. F5 also remains muted across F8 stop, natural completion, a new F9 start, pause/resume, and timeline seeking until the user explicitly turns it off.
 
 ## Unknown-song Piano Ensemble (F4)
 
@@ -56,7 +63,7 @@ This folder is a Neverness To Everness focused DoMiSo fork. It keeps the newer p
 - Press `F6` during F9 score playback to switch between the full arrangement and the selected target at the next note/chord onset.
 - Press `Shift+F6` to choose `Melody A`, `Harmony B`, `Bass C`, or `Accompaniment B+C`. The default target is `Accompaniment B+C`.
 - Existing TXT files are read only; Domiso does not rewrite them.
-- Scores without explicit Voice labels remain fully compatible, but voice switching is unavailable instead of being guessed.
+- The F6 selection persists across score changes. Scores without the selected explicit Voice labels safely play in Full mode for that score while keeping the selected F6 state for the next compatible score.
 - Voice switching applies to F9 game auto-play, not MIDI Listen or F4 live accompaniment.
 
 ## Human Play (F11)

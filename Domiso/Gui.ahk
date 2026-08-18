@@ -16,6 +16,7 @@ Paste a DoMiSo score here, or use File to open a txt / dms file.
 
 Controls:
 F4 start / stop real-time accompaniment (Genshin)
+F5 mute / resume F9 game-key output (progress continues)
 F7 pause auto play
 F8 stop and reset
 F9 start from beginning
@@ -117,18 +118,23 @@ ui.progress.time_y:=ui.progress.label.y+62
 ui.progress.pos:={x:ui.card_x,y:ui.progress.label.y+98}
 ui.progress.size:={w:ui.card_w,h:46}
 ui.speed:={}
-ui.speed.label:={x:ui.card_x+410,y:ui.progress.label.y+7,w:60,h:42}
-ui.speed.input:={x:ui.speed.label.x+ui.speed.label.w+10,y:ui.progress.label.y+6,w:92,h:38}
-ui.speed.unit:={x:ui.speed.input.x+ui.speed.input.w+8,y:ui.progress.label.y+7,w:28,h:42}
+ui.speed.label:={x:ui.card_x+260,y:ui.progress.time_y,w:60,h:34}
+ui.speed.input:={x:ui.speed.label.x+ui.speed.label.w+10,y:ui.progress.time_y,w:92,h:34}
+ui.speed.unit:={x:ui.speed.input.x+ui.speed.input.w+8,y:ui.progress.time_y,w:28,h:34}
+ui.toggle_gap:=10
+ui.toggle_w:=(ui.card_w-3*ui.toggle_gap)//4
+ui.mute:={}
+ui.mute.pos:={x:ui.card_x,y:ui.progress.label.y+6}
+ui.mute.size:={w:ui.toggle_w,h:38}
 ui.voice:={}
-ui.voice.pos:={x:ui.progress.label.x,y:ui.progress.label.y+6}
-ui.voice.size:={w:120,h:38}
+ui.voice.pos:={x:ui.mute.pos.x+ui.mute.size.w+ui.toggle_gap,y:ui.mute.pos.y}
+ui.voice.size:={w:ui.toggle_w,h:38}
 ui.struggle:={}
-ui.struggle.pos:={x:ui.card_x+130,y:ui.progress.label.y+6}
-ui.struggle.size:={w:125,h:38}
+ui.struggle.pos:={x:ui.voice.pos.x+ui.voice.size.w+ui.toggle_gap,y:ui.mute.pos.y}
+ui.struggle.size:={w:ui.toggle_w,h:38}
 ui.chord:={}
-ui.chord.pos:={x:ui.struggle.pos.x+ui.struggle.size.w+10,y:ui.progress.label.y+6}
-ui.chord.size:={w:125,h:38}
+ui.chord.pos:={x:ui.struggle.pos.x+ui.struggle.size.w+ui.toggle_gap,y:ui.mute.pos.y}
+ui.chord.size:={w:ui.toggle_w,h:38}
 ui.hotkey:={}
 ui.hotkey.pos:={x:ui.card_x,y:ui.buttonFile.pos.y+ui.buttonFile.size.h+4}
 ui.hotkey.size:={w:ui.card_w,h:28}
@@ -145,7 +151,7 @@ ui.headercolor:=0xffc9edf2
 ui.bordercolor:=0xff2a8c9f
 playback_hint=
 (
-F4 Accomp   F6 Voice   F7 Pause   F8 Stop   F9 Start   F10 Resume   F11 Human Play   F12 Chord
+F4 Accomp   F5 Mute   F6 Voice   F7 Pause   F8 Stop   F9 Start   F10 Resume   F11 Human Play   F12 Chord
 )
 Gui, main:New, -Caption -DPIScale -AlwaysOnTop -Owner +OwnDialogs hwndgui_id
 Gui, Color, % ui.fgcolor, % ui.bgcolor
@@ -176,6 +182,7 @@ Gui, Font, % "s" ui.font_time " c163746", Consolas
 Gui, Add, Text, % "x" ui.progress.pos.x " y" ui.progress.time_y " w112 h48 +0x200 BackgroundTrans vplayback_elapsed_label", 00:00
 Gui, Add, Text, % "x" ui.progress.pos.x+ui.progress.size.w-112 " y" ui.progress.time_y " w112 h48 Right +0x200 BackgroundTrans vplayback_total_label", 00:00
 Gui, Add, Slider, % "x" ui.progress.pos.x " y" ui.progress.pos.y " w" ui.progress.size.w " h46 Range0-1000 AltSubmit vplayback_slider gfunc_playback_slider hwndhPlaybackSlider ToolTip", 0
+Gui, Add, pic, % "x" ui.mute.pos.x " y" ui.mute.pos.y " w" ui.mute.size.w " h" ui.mute.size.h " 0xE hwndhBtnMute gfunc_btn_output_mute",
 Gui, Add, pic, % "x" ui.voice.pos.x " y" ui.voice.pos.y " w" ui.voice.size.w " h" ui.voice.size.h " 0xE hwndhBtnVoice gfunc_btn_voice_switch",
 Gui, Add, pic, % "x" ui.struggle.pos.x " y" ui.struggle.pos.y " w" ui.struggle.size.w " h" ui.struggle.size.h " 0xE hwndhBtnStruggle gfunc_btn_struggle",
 Gui, Add, pic, % "x" ui.chord.pos.x " y" ui.chord.pos.y " w" ui.chord.size.w " h" ui.chord.size.h " 0xE hwndhBtnChord gfunc_btn_chord_humanize",
@@ -225,6 +232,13 @@ hBitmap.buttonListHover:=hBitmapByBorderHatchAndText(ui.buttonList.size.w,ui.but
 hBitmap.buttonMidi:=hBitmapByBorderHatchAndText(ui.buttonMidi.size.w,ui.buttonMidi.size.h, 0xff6d73c9,1,0xfff4f5ff,0xfff4f5ff,0,"MIDI")
 hBitmap.buttonMidiHover:=hBitmapByBorderHatchAndText(ui.buttonMidi.size.w,ui.buttonMidi.size.h, 0xff575eb3,2,0xffeceeff,0xffeceeff,0,"MIDI")
 
+muteTextOption := "cFF526674 S" ui.font_toggle " Center vCenter"
+muteOnTextOption := "cFFF7FFFB S" ui.font_toggle " Center vCenter"
+hBitmap.buttonMuteOff:=hBitmapByBorderHatchAndText(ui.mute.size.w,ui.mute.size.h, 0xff7d91a1,1,0xfff7fbff,0xfff7fbff,0,"Mute OFF  F5",muteTextOption)
+hBitmap.buttonMuteOffHover:=hBitmapByBorderHatchAndText(ui.mute.size.w,ui.mute.size.h, 0xff5f7586,2,0xffeef6fb,0xffeef6fb,0,"Mute OFF  F5",muteTextOption)
+hBitmap.buttonMuteOn:=hBitmapByBorderHatchAndText(ui.mute.size.w,ui.mute.size.h, 0xffb85b45,1,0xffb85b45,0xffb85b45,0,"Mute ON  F5",muteOnTextOption)
+hBitmap.buttonMuteOnHover:=hBitmapByBorderHatchAndText(ui.mute.size.w,ui.mute.size.h, 0xff934533,2,0xff934533,0xff934533,0,"Mute ON  F5",muteOnTextOption)
+
 hBitmap.buttonPub:=hBitmapByBorderHatchAndText(ui.buttonPub.size.w,ui.buttonPub.size.h, 0xff5a9b85,1,0xfff0fbf8,0xfff0fbf8,0,"Encrypt")
 hBitmap.buttonPubHover:=hBitmapByBorderHatchAndText(ui.buttonPub.size.w,ui.buttonPub.size.h, 0xff43856e,2,0xffe5f7f1,0xffe5f7f1,0,"Encrypt")
 
@@ -259,6 +273,7 @@ SetImage(hBtn3,hBitmap.button3)
 SetImage(hBtnFile,hBitmap.buttonFile)
 SetImage(hBtnList,hBitmap.buttonList)
 SetImage(hBtnMidi,hBitmap.buttonMidi)
+score_output_mute_update_button()
 SetImage(hBtnPub,hBitmap.buttonPub)
 voice_switch_update_button()
 struggle_update_button()
@@ -404,6 +419,18 @@ voice_switch_update_button(hover := 0)
 	SetImage(hBtnVoice,bitmap)
 }
 
+score_output_mute_update_button(hover := 0)
+{
+	global
+	if(!hBtnMute)
+		return
+	if(score_output_muted)
+		bitmap := hover ? hBitmap.buttonMuteOnHover : hBitmap.buttonMuteOn
+	else
+		bitmap := hover ? hBitmap.buttonMuteOffHover : hBitmap.buttonMuteOff
+	SetImage(hBtnMute,bitmap)
+}
+
 struggle_update_button()
 {
 	global
@@ -459,6 +486,10 @@ btn_release(hwnd)
 	if(hwnd==hBtnMidi)
 	{
 		SetImage(hBtnMidi,hBitmap.buttonMidi)
+	}
+	if(hwnd==hBtnMute)
+	{
+		score_output_mute_update_button()
 	}
 	if(hwnd==hBtnChord)
 	{
@@ -526,6 +557,10 @@ MouseMove(wParam, lParam, msg, hwnd)
 		if(mhwnd==hBtnMidi)
 		{
 			SetImage(hBtnMidi,hBitmap.buttonMidiHover)
+		}
+		if(mhwnd==hBtnMute)
+		{
+			score_output_mute_update_button(1)
 		}
 		if(mhwnd==hBtnChord)
 		{
