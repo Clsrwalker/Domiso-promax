@@ -38,14 +38,62 @@ def _safe_stem(path: str) -> str:
     return stem.strip(" .") or "midi"
 
 
-def _write_json(path: str | None, data: dict) -> None:
+def _write_json(
+    path: str | None,
+    data: dict,
+    *,
+    retries: int = 12,
+    retry_base_s: float = 0.02,
+) -> bool:
     if not path:
-        return
+        return True
     target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_suffix(target.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(target)
+    tmp = target.with_name(
+        f".{target.name}.{os.getpid()}.{time.monotonic_ns()}.tmp"
+    )
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+            newline="\n",
+        )
+    except OSError as exc:
+        print(
+            f"WARNING: could not prepare status file {target}: {exc}",
+            file=sys.stderr,
+        )
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return False
+
+    attempts = max(1, retries)
+    last_error: OSError | None = None
+    for attempt in range(attempts):
+        try:
+            os.replace(tmp, target)
+            return True
+        except OSError as exc:
+            last_error = exc
+            retryable = isinstance(exc, PermissionError) or getattr(
+                exc, "winerror", None
+            ) in {5, 32, 33}
+            if not retryable or attempt + 1 >= attempts:
+                break
+            time.sleep(min(retry_base_s * (2**attempt), 0.25))
+
+    try:
+        tmp.unlink(missing_ok=True)
+    except OSError:
+        pass
+    print(
+        f"WARNING: status file update skipped; generation will continue: "
+        f"{target}: {last_error}",
+        file=sys.stderr,
+    )
+    return False
 
 
 def _run_cmd(cmd: List[str]) -> tuple[int, str, str]:

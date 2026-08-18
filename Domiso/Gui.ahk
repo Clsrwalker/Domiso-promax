@@ -15,6 +15,7 @@ Sky: 15-key layout
 Paste a DoMiSo score here, or use File to open a txt / dms file.
 
 Controls:
+F4 start / stop real-time accompaniment (Genshin)
 F7 pause auto play
 F8 stop and reset
 F9 start from beginning
@@ -91,15 +92,25 @@ ui.buttonPub.pos:={x:ui.buttonMidi.pos.x+ui.buttonMidi.size.w+ui_gap,y:ui.button
 ui.buttonPub.size:={w:ui.tool_button_w,h:ui.button1.size.h}
 
 ui.instrument:={}
-ui.instrument.label:={x:ui.card_x,y:ui.button1.pos.y-132,w:220,h:Round(ui.label_text_h*1.33)}
+ui.instrument_field_w:=(ui.card_w-ui_gap)//2
+ui.instrument.label:={x:ui.card_x,y:ui.button1.pos.y-132,w:ui.instrument_field_w,h:Round(ui.label_text_h*1.33)}
 ui.instrument.pos:={x:ui.card_x,y:ui.instrument.label.y+80}
-ui.instrument.size:={w:ui.card_w,h:46}
+ui.instrument.size:={w:ui.instrument_field_w,h:46}
+ui.ensemble:={}
+ui.ensemble.label:={x:ui.instrument.pos.x+ui.instrument.size.w+ui_gap,y:ui.instrument.label.y,w:ui.instrument_field_w,h:ui.instrument.label.h}
+ui.ensemble.pos:={x:ui.ensemble.label.x,y:ui.instrument.pos.y}
+ui.ensemble.size:={w:ui.instrument_field_w,h:ui.instrument.size.h}
 
 ui.progress:={}
 ui.game:={}
-ui.game.label:={x:ui.card_x,y:ui.instrument.label.y-156,w:180,h:ui.label_text_h}
+ui.game_field_w:=(ui.card_w-ui_gap)//2
+ui.game.label:={x:ui.card_x,y:ui.instrument.label.y-156,w:ui.game_field_w,h:ui.label_text_h}
 ui.game.pos:={x:ui.card_x,y:ui.game.label.y+62}
-ui.game.size:={w:ui.card_w,h:46}
+ui.game.size:={w:ui.game_field_w,h:46}
+ui.voiceTarget:={}
+ui.voiceTarget.label:={x:ui.game.pos.x+ui.game.size.w+ui_gap,y:ui.game.label.y,w:ui.game_field_w,h:ui.game.label.h}
+ui.voiceTarget.pos:={x:ui.voiceTarget.label.x,y:ui.game.pos.y}
+ui.voiceTarget.size:={w:ui.game_field_w,h:ui.game.size.h}
 
 ui.progress.label:={x:ui.card_x,y:ui.game.label.y-156,w:120,h:ui.label_text_h}
 ui.progress.time_y:=ui.progress.label.y+62
@@ -109,6 +120,9 @@ ui.speed:={}
 ui.speed.label:={x:ui.card_x+410,y:ui.progress.label.y+7,w:60,h:42}
 ui.speed.input:={x:ui.speed.label.x+ui.speed.label.w+10,y:ui.progress.label.y+6,w:92,h:38}
 ui.speed.unit:={x:ui.speed.input.x+ui.speed.input.w+8,y:ui.progress.label.y+7,w:28,h:42}
+ui.voice:={}
+ui.voice.pos:={x:ui.progress.label.x,y:ui.progress.label.y+6}
+ui.voice.size:={w:120,h:38}
 ui.struggle:={}
 ui.struggle.pos:={x:ui.card_x+130,y:ui.progress.label.y+6}
 ui.struggle.size:={w:125,h:38}
@@ -131,7 +145,7 @@ ui.headercolor:=0xffc9edf2
 ui.bordercolor:=0xff2a8c9f
 playback_hint=
 (
-F7 Pause   F8 Stop   F9 Start   F10 Resume   F11 Struggle   F12 Chord
+F4 Accomp   F6 Voice   F7 Pause   F8 Stop   F9 Start   F10 Resume   F11 Human Play   F12 Chord
 )
 Gui, main:New, -Caption -DPIScale -AlwaysOnTop -Owner +OwnDialogs hwndgui_id
 Gui, Color, % ui.fgcolor, % ui.bgcolor
@@ -144,19 +158,25 @@ Gui, Add, Text, % "x" ui.size.w-170 " y30 w150 h" ui.small_text_h " Right +0x200
 Gui, Add, Text, % "x" ui.card_x " y" ui.header.size.h " w" ui.card_w " h1 0x10"
 Gui, Font, % "s" ui.font_section " w600 c174B5C", Segoe UI
 Gui, Add, Text, % "x" ui.edit.label.x " y" ui.edit.label.y " w" ui.edit.label.w " h" ui.edit.label.h " +0x200 BackgroundTrans", Score
-Gui, Add, Text, % "x" ui.progress.label.x " y" ui.progress.label.y " w" ui.progress.label.w " h" ui.progress.label.h " +0x200 BackgroundTrans", Playback
 Gui, Add, Text, % "x" ui.game.label.x " y" ui.game.label.y " w" ui.game.label.w " h" ui.game.label.h " +0x200 BackgroundTrans", Game
-Gui, Add, Text, % "x" ui.instrument.label.x " y" ui.instrument.label.y " w" ui.instrument.label.w " h" ui.instrument.label.h " +0x200 BackgroundTrans", Instrument
+Gui, Add, Text, % "x" ui.voiceTarget.label.x " y" ui.voiceTarget.label.y " w" ui.voiceTarget.label.w " h" ui.voiceTarget.label.h " +0x200 BackgroundTrans", Voice Target (Shift+F6)
+Gui, Add, Text, % "x" ui.instrument.label.x " y" ui.instrument.label.y " w" ui.instrument.label.w " h" ui.instrument.label.h " +0x200 BackgroundTrans", MIDI Instrument
+Gui, Add, Text, % "x" ui.ensemble.label.x " y" ui.ensemble.label.y " w" ui.ensemble.label.w " h" ui.ensemble.label.h " +0x200 BackgroundTrans", Accompaniment (F4)
 Gui, Font, % "s" ui.font_edit " c163746", Consolas
 Gui, Add, Edit, % "x" ui.edit.pos.x " y" ui.edit.pos.y " w" ui.edit.size.w " h" ui.edit.size.h " vediter hwndhEdit1", % sample_sheet
 Gui, Font, % "s" ui.font_field " c163746", Segoe UI
 gameChoose := current_game="genshin" ? 2 : current_game="sky" ? 3 : 1
 Gui, Add, DDL, % "x" ui.game.pos.x " y" ui.game.pos.y " AltSubmit r3 vgame_select gfunc_game_select w" ui.game.size.w " h" ui.game.size.h " Choose" gameChoose, Yihuan|Genshin|Sky
+voiceTargetChoose := voice_target_mode="melody" ? 1 : voice_target_mode="harmony" ? 2 : voice_target_mode="bass" ? 3 : 4
+Gui, Add, DDL, % "x" ui.voiceTarget.pos.x " y" ui.voiceTarget.pos.y " AltSubmit r4 vvoice_target_select gfunc_voice_target_select w" ui.voiceTarget.size.w " h" ui.voiceTarget.size.h " Choose" voiceTargetChoose, Melody A|Harmony B|Bass C|Accompaniment B+C
 Gui, Add, DDL, % "x" ui.instrument.pos.x " y" ui.instrument.pos.y " AltSubmit r13 vinstrument_select w" ui.instrument.size.w " h" ui.instrument.size.h " Choose" _Instrument+1, %Instruments%
+ensembleChoose := ensemble_mode="piano" ? 1 : ensemble_mode="drum4" ? 2 : 3
+Gui, Add, DDL, % "x" ui.ensemble.pos.x " y" ui.ensemble.pos.y " AltSubmit r3 vensemble_select gfunc_ensemble_select w" ui.ensemble.size.w " h" ui.ensemble.size.h " Choose" ensembleChoose, Unknown-song Piano|Drum ASKL|Djem 8-key
 Gui, Font, % "s" ui.font_time " c163746", Consolas
 Gui, Add, Text, % "x" ui.progress.pos.x " y" ui.progress.time_y " w112 h48 +0x200 BackgroundTrans vplayback_elapsed_label", 00:00
 Gui, Add, Text, % "x" ui.progress.pos.x+ui.progress.size.w-112 " y" ui.progress.time_y " w112 h48 Right +0x200 BackgroundTrans vplayback_total_label", 00:00
 Gui, Add, Slider, % "x" ui.progress.pos.x " y" ui.progress.pos.y " w" ui.progress.size.w " h46 Range0-1000 AltSubmit vplayback_slider gfunc_playback_slider hwndhPlaybackSlider ToolTip", 0
+Gui, Add, pic, % "x" ui.voice.pos.x " y" ui.voice.pos.y " w" ui.voice.size.w " h" ui.voice.size.h " 0xE hwndhBtnVoice gfunc_btn_voice_switch",
 Gui, Add, pic, % "x" ui.struggle.pos.x " y" ui.struggle.pos.y " w" ui.struggle.size.w " h" ui.struggle.size.h " 0xE hwndhBtnStruggle gfunc_btn_struggle",
 Gui, Add, pic, % "x" ui.chord.pos.x " y" ui.chord.pos.y " w" ui.chord.size.w " h" ui.chord.size.h " 0xE hwndhBtnChord gfunc_btn_chord_humanize",
 Gui, Font, % "s" ui.font_hint " c3F6C79", Segoe UI
@@ -210,10 +230,20 @@ hBitmap.buttonPubHover:=hBitmapByBorderHatchAndText(ui.buttonPub.size.w,ui.butto
 
 chordTextOption := "cFF526674 S" ui.font_toggle " Center vCenter"
 chordOnTextOption := "cFFF7FFFB S" ui.font_toggle " Center vCenter"
-hBitmap.struggleOff:=hBitmapByBorderHatchAndText(ui.struggle.size.w,ui.struggle.size.h, 0xff9a7b67,1,0xfffffaf6,0xfffffaf6,0,"Struggle OFF  F11",chordTextOption)
-hBitmap.struggleOffHover:=hBitmapByBorderHatchAndText(ui.struggle.size.w,ui.struggle.size.h, 0xff7f6251,2,0xfffff4ec,0xfffff4ec,0,"Struggle OFF  F11",chordTextOption)
-hBitmap.struggleOn:=hBitmapByBorderHatchAndText(ui.struggle.size.w,ui.struggle.size.h, 0xffb85b45,1,0xffb85b45,0xffb85b45,0,"Struggle ON  F11",chordOnTextOption)
-hBitmap.struggleOnHover:=hBitmapByBorderHatchAndText(ui.struggle.size.w,ui.struggle.size.h, 0xff934533,2,0xff934533,0xff934533,0,"Struggle ON  F11",chordOnTextOption)
+hBitmap.voiceFull:=hBitmapByBorderHatchAndText(ui.voice.size.w,ui.voice.size.h, 0xff7d91a1,1,0xfff7fbff,0xfff7fbff,0,"Voice FULL  F6",chordTextOption)
+hBitmap.voiceFullHover:=hBitmapByBorderHatchAndText(ui.voice.size.w,ui.voice.size.h, 0xff5f7586,2,0xffeef6fb,0xffeef6fb,0,"Voice FULL  F6",chordTextOption)
+hBitmap.voiceMelody:=hBitmapByBorderHatchAndText(ui.voice.size.w,ui.voice.size.h, 0xff2f8a70,1,0xff2f8a70,0xff2f8a70,0,"Voice MEL A  F6",chordOnTextOption)
+hBitmap.voiceMelodyHover:=hBitmapByBorderHatchAndText(ui.voice.size.w,ui.voice.size.h, 0xff216b57,2,0xff216b57,0xff216b57,0,"Voice MEL A  F6",chordOnTextOption)
+hBitmap.voiceHarmony:=hBitmapByBorderHatchAndText(ui.voice.size.w,ui.voice.size.h, 0xff2f8a70,1,0xff2f8a70,0xff2f8a70,0,"Voice HARM B F6",chordOnTextOption)
+hBitmap.voiceHarmonyHover:=hBitmapByBorderHatchAndText(ui.voice.size.w,ui.voice.size.h, 0xff216b57,2,0xff216b57,0xff216b57,0,"Voice HARM B F6",chordOnTextOption)
+hBitmap.voiceBass:=hBitmapByBorderHatchAndText(ui.voice.size.w,ui.voice.size.h, 0xff2f8a70,1,0xff2f8a70,0xff2f8a70,0,"Voice BASS C F6",chordOnTextOption)
+hBitmap.voiceBassHover:=hBitmapByBorderHatchAndText(ui.voice.size.w,ui.voice.size.h, 0xff216b57,2,0xff216b57,0xff216b57,0,"Voice BASS C F6",chordOnTextOption)
+hBitmap.voiceAccompaniment:=hBitmapByBorderHatchAndText(ui.voice.size.w,ui.voice.size.h, 0xff2f8a70,1,0xff2f8a70,0xff2f8a70,0,"Voice B+C  F6",chordOnTextOption)
+hBitmap.voiceAccompanimentHover:=hBitmapByBorderHatchAndText(ui.voice.size.w,ui.voice.size.h, 0xff216b57,2,0xff216b57,0xff216b57,0,"Voice B+C  F6",chordOnTextOption)
+hBitmap.struggleOff:=hBitmapByBorderHatchAndText(ui.struggle.size.w,ui.struggle.size.h, 0xff9a7b67,1,0xfffffaf6,0xfffffaf6,0,"Human OFF  F11",chordTextOption)
+hBitmap.struggleOffHover:=hBitmapByBorderHatchAndText(ui.struggle.size.w,ui.struggle.size.h, 0xff7f6251,2,0xfffff4ec,0xfffff4ec,0,"Human OFF  F11",chordTextOption)
+hBitmap.struggleOn:=hBitmapByBorderHatchAndText(ui.struggle.size.w,ui.struggle.size.h, 0xffb85b45,1,0xffb85b45,0xffb85b45,0,"Human ON  F11",chordOnTextOption)
+hBitmap.struggleOnHover:=hBitmapByBorderHatchAndText(ui.struggle.size.w,ui.struggle.size.h, 0xff934533,2,0xff934533,0xff934533,0,"Human ON  F11",chordOnTextOption)
 hBitmap.chordOff:=hBitmapByBorderHatchAndText(ui.chord.size.w,ui.chord.size.h, 0xff7d91a1,1,0xfff7fbff,0xfff7fbff,0,"Chord OFF  F12",chordTextOption)
 hBitmap.chordOffHover:=hBitmapByBorderHatchAndText(ui.chord.size.w,ui.chord.size.h, 0xff5f7586,2,0xffeef6fb,0xffeef6fb,0,"Chord OFF  F12",chordTextOption)
 hBitmap.chordOn:=hBitmapByBorderHatchAndText(ui.chord.size.w,ui.chord.size.h, 0xff2f8a70,1,0xff2f8a70,0xff2f8a70,0,"Chord ON  F12",chordOnTextOption)
@@ -230,10 +260,12 @@ SetImage(hBtnFile,hBitmap.buttonFile)
 SetImage(hBtnList,hBitmap.buttonList)
 SetImage(hBtnMidi,hBitmap.buttonMidi)
 SetImage(hBtnPub,hBitmap.buttonPub)
+voice_switch_update_button()
 struggle_update_button()
 chord_humanize_update_button()
 statubar_txt("v" version)
-Gui, main:Show, % "w" ui.size.w " h" ui.size.h
+Gui, main:Show, % "w" ui.size.w " h" ui.size.h, % "Domiso Live Ensemble v" version
+ensemble_update_controls()
 
 OnMessage(0x200, "MouseMove")
 OnMessage(0x201, "MouseDown")
@@ -342,6 +374,36 @@ chord_humanize_update_button()
 		SetImage(hBtnChord,hBitmap.chordOff)
 }
 
+voice_target_update_control()
+{
+	global
+	if(!voice_target_select)
+		return
+	targetIndex := voice_target_mode="melody" ? 1
+		: voice_target_mode="harmony" ? 2
+		: voice_target_mode="bass" ? 3 : 4
+	GuiControl, Choose, voice_target_select, %targetIndex%
+}
+
+voice_switch_update_button(hover := 0)
+{
+	global
+	if(!hBtnVoice)
+		return
+	mode := voice_pending_mode != "" ? voice_pending_mode : voice_active_mode
+	if(mode = "melody")
+		bitmap := hover ? hBitmap.voiceMelodyHover : hBitmap.voiceMelody
+	else if(mode = "harmony")
+		bitmap := hover ? hBitmap.voiceHarmonyHover : hBitmap.voiceHarmony
+	else if(mode = "bass")
+		bitmap := hover ? hBitmap.voiceBassHover : hBitmap.voiceBass
+	else if(mode = "accompaniment")
+		bitmap := hover ? hBitmap.voiceAccompanimentHover : hBitmap.voiceAccompaniment
+	else
+		bitmap := hover ? hBitmap.voiceFullHover : hBitmap.voiceFull
+	SetImage(hBtnVoice,bitmap)
+}
+
 struggle_update_button()
 {
 	global
@@ -401,6 +463,10 @@ btn_release(hwnd)
 	if(hwnd==hBtnChord)
 	{
 		chord_humanize_update_button()
+	}
+	if(hwnd==hBtnVoice)
+	{
+		voice_switch_update_button()
 	}
 	if(hwnd==hBtnStruggle)
 	{
@@ -467,6 +533,10 @@ MouseMove(wParam, lParam, msg, hwnd)
 				SetImage(hBtnChord,hBitmap.chordOnHover)
 			else
 				SetImage(hBtnChord,hBitmap.chordOffHover)
+		}
+		if(mhwnd==hBtnVoice)
+		{
+			voice_switch_update_button(1)
 		}
 		if(mhwnd==hBtnStruggle)
 		{

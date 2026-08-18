@@ -6,7 +6,7 @@ betaBuild:=0
 
 name_en:="Domiso"
 name_zh:="Domiso"
-version:="0.99.9"
+version:="4.0.5"
 versionFilename:="version.txt"
 ahkFilename:="DoMiSo.ahk"
 binaryFilename:="Domiso.exe"

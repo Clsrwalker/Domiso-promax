@@ -144,7 +144,7 @@ midi_convert_start()
 		MsgBox, 0x41010, ERROR, domiso_generate_select.py not found.
 		return
 	}
-	cmd := A_ComSpec " /c " Chr(34) "python " midi_q(toolScript) " " midi_q(midiFile) " --target " target " --out-dir " midi_q(outDir) " --report-dir " midi_q(outDir) " --progress-file " midi_q(midi_convert_progress_file) " --manifest-file " midi_q(midi_convert_manifest_file) " > " midi_q(midi_convert_log_file) " 2>&1" Chr(34)
+	cmd := A_ComSpec " /c " Chr(34) "python -X utf8 " midi_q(toolScript) " " midi_q(midiFile) " --target " target " --out-dir " midi_q(outDir) " --report-dir " midi_q(outDir) " --progress-file " midi_q(midi_convert_progress_file) " --manifest-file " midi_q(midi_convert_manifest_file) " > " midi_q(midi_convert_log_file) " 2>&1" Chr(34)
 	GuiControl, midi:, midi_convert_status, % "Running " target "..."
 	GuiControl, midi:, midi_convert_log, 
 	GuiControl, midi:, midi_convert_results, |
