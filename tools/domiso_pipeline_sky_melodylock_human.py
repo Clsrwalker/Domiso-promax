@@ -165,6 +165,7 @@ def convert_midi(
     profile_name: str,
     humanize: bool = True,
     human_mode: str = "lite",
+    prepare_only: bool = False,
 ) -> dict:
     p = PROFILES[profile_name]
     mode = HUMAN_MODES[(human_mode or "lite").lower()]
@@ -258,6 +259,10 @@ def convert_midi(
     seg_a = base.intervals_to_segments_limited(merged["A"], total_steps, 1)
     seg_b = base.intervals_to_segments_limited(merged["B"], total_steps, p.b_max_poly)
     seg_c = base.intervals_to_segments_limited(merged["C"], total_steps, p.c_max_poly)
+    # Direct MIDI playback consumes the arrangement before score serialization.
+    if prepare_only:
+        return {"voices": {"A": seg_a, "B": seg_b, "C": seg_c}, "tempo_steps": tempo_steps_out, "profile": profile_name}
+
     lines_a = core.serialize_voice(seg_a, tempo_steps_out)
     lines_b = core.serialize_voice(seg_b, tempo_steps_out)
     lines_c = core.serialize_voice(seg_c, tempo_steps_out)

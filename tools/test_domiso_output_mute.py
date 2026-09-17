@@ -64,6 +64,8 @@ def test_source_contract(repo: Path) -> None:
     gui = (repo / "Domiso" / "Gui.ahk").read_text(
         encoding="utf-8-sig", errors="strict"
     )
+    assert "#Include DesktopUI.ahk" in gui
+    gui += (repo / "Domiso" / "DesktopUI.ahk").read_text(encoding="utf-8-sig")
     ensemble = (repo / "Domiso" / "Ensemble.ahk").read_text(
         encoding="utf-8-sig", errors="strict"
     )
@@ -128,23 +130,20 @@ def test_source_contract(repo: Path) -> None:
     assert enabled_assignments.count("chord_humanize_enabled") == 2
 
     required_gui = [
-        "tool_button_count:=4",
-        "ui.toggle_w:=(ui.card_w-3*ui.toggle_gap)//4",
-        "ui.mute.pos:={x:ui.card_x,y:ui.progress.label.y+6}",
-        "ui.voice.pos:={x:ui.mute.pos.x+ui.mute.size.w+ui.toggle_gap,y:ui.mute.pos.y}",
-        "ui.struggle.pos:={x:ui.voice.pos.x+ui.voice.size.w+ui.toggle_gap,y:ui.mute.pos.y}",
-        "ui.chord.pos:={x:ui.struggle.pos.x+ui.struggle.size.w+ui.toggle_gap,y:ui.mute.pos.y}",
+        '["muteButton","voiceButton","humanButton","chordButton"]',
+        "(rightW-28)/2",
+        'name="muteButton" || name="voiceButton" || name="humanButton" || name="chordButton"',
         "hwndhBtnMute gfunc_btn_output_mute",
-        "Mute OFF  F5",
-        "Mute ON  F5",
+        '"输出静音 · " (score_output_muted ? "开" : "关") "  F5"',
         "score_output_mute_update_button",
-        "F4 Accomp   F5 Mute   F6 Voice",
+        "F7 暂停 / 继续",
+        "F10 游戏内 UI",
     ]
     for token in required_gui:
         assert token in gui, f"Missing UI contract: {token}"
 
-    assert ';@Ahk2Exe-SetVersion 4.0.7.0' in source
-    assert (repo / "Domiso" / "version.txt").read_text().strip() == "4.0.7"
+    version = (repo / "Domiso" / "version.txt").read_text().strip()
+    assert f';@Ahk2Exe-SetVersion {version}.0' in source
 
 
 def main() -> int:
@@ -160,7 +159,7 @@ def main() -> int:
     print("PASS: F5 forward-only mute keeps the F9 playhead moving")
     print("PASS: F6 commits while muted and controls resumed output")
     print("PASS: F4/MIDI/manual shared output paths remain outside the mute gate")
-    print("PASS: F5/F6/F11/F12 persist across scores in the v4.0.7 UI")
+    print("PASS: F5/F6/F11/F12 states remain visible in the responsive desktop UI")
     return 0
 
 

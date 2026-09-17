@@ -1,0 +1,129 @@
+<div id="domiso-atlas">
+  <div class="atlas-shell">
+    <header class="atlas-head">
+      <div class="atlas-brand"><span class="brand-mark" aria-hidden="true">D</span><div><strong>Domiso</strong><span class="brand-sub">4.6.6 · 软件地图</span></div></div>
+      <div class="connection" id="atlas-connection"><span class="connection-dot"></span><span id="atlas-connection-text">探索模式</span></div>
+    </header>
+    <div class="atlas-toolbar">
+      <nav class="atlas-tabs" aria-label="选择路线">
+        <button type="button" data-view="overview" aria-pressed="true">全貌</button>
+        <button type="button" data-view="score" aria-pressed="false">F9 · 按谱演奏</button>
+        <button type="button" data-view="follow" aria-pressed="false">F4 · 听音跟弹</button>
+      </nav>
+      <div class="atlas-modes" aria-label="信息来源">
+        <button type="button" data-mode="live" aria-pressed="true">实况</button>
+        <button type="button" data-mode="learn" aria-pressed="false">讲解</button>
+      </div>
+    </div>
+    <div class="atlas-heading"><div><span class="eyebrow" id="atlas-eyebrow">01 / SYSTEM MAP</span><h2 id="atlas-title">五个部分，一起完成演奏。</h2></div><button id="atlas-demo" type="button" hidden>走一遍流程 <span aria-hidden="true">↗</span></button></div>
+    <div class="atlas-canvas" id="atlas-canvas" aria-label="Domiso 模块关系图">
+      <svg class="atlas-wires" id="atlas-wires" aria-hidden="true"></svg>
+      <div id="atlas-nodes"></div>
+    </div>
+    <div class="atlas-context"><span id="atlas-context-text" aria-live="polite">点击任一节点，了解它负责什么。</span><span id="atlas-evidence">状态尚未连接</span></div>
+    <section class="atlas-detail" id="atlas-detail" aria-live="polite" hidden>
+      <div class="detail-heading"><span id="detail-index"></span><strong id="detail-title"></strong><button type="button" id="detail-close" aria-label="收起节点说明">×</button></div>
+      <p id="detail-description"></p>
+      <div id="detail-children" class="detail-children"></div>
+      <details><summary>查看源码依据</summary><div id="detail-files"></div><small id="detail-observation"></small></details>
+    </section>
+    <footer class="atlas-footer"><span><span class="legend-mark observed"></span>已观测 <span class="legend-mark unknown"></span>未观测</span><span id="atlas-footnote">结构来自当前源码 · 实况需打开本地地图</span></footer>
+  </div>
+</div>
+<style>
+#domiso-atlas{--a-bg:light-dark(#fbfcff,#131820);--a-surface:light-dark(#fff,#1d2531);--a-ink:light-dark(#172842,#edf3fd);--a-muted:light-dark(#5d6d84,#a8b7cc);--a-line:light-dark(#dce4f0,#354358);--a-soft:light-dark(#f0f4fa,#202d40);--a-blue:light-dark(#155ee0,#80afff);--a-hub:light-dark(#172f53,#27456e);--a-hubink:#f5f8ff;--a-green:light-dark(#1c7963,#75d6b5);--a-amber:light-dark(#95600f,#edc37c);--a-red:light-dark(#ac394d,#ff9cab);--a-radius:22px;color-scheme:light dark;font:15px/1.55 'Segoe UI','Microsoft YaHei',sans-serif;color:var(--a-ink);width:100%}
+#domiso-atlas *{box-sizing:border-box}#domiso-atlas [hidden]{display:none!important}#domiso-atlas button{font:inherit;color:inherit;cursor:pointer}#domiso-atlas button:focus-visible,#domiso-atlas summary:focus-visible{outline:3px solid var(--a-blue);outline-offset:4px}#domiso-atlas .atlas-shell{background:var(--a-bg);border:1px solid var(--a-line);border-radius:var(--a-radius);overflow:hidden}#domiso-atlas .atlas-head{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:23px 30px;border-bottom:1px solid var(--a-line)}#domiso-atlas .atlas-brand{display:flex;gap:12px;align-items:center}#domiso-atlas .brand-mark{display:grid;place-items:center;width:36px;height:36px;background:var(--a-hub);color:var(--a-hubink);border-radius:12px;font:500 22px Georgia,serif}#domiso-atlas .atlas-brand strong{font-size:18px;font-weight:500;letter-spacing:.3px}#domiso-atlas .brand-sub{margin-left:12px;color:var(--a-muted);font-size:14px}#domiso-atlas .connection{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--a-muted)}#domiso-atlas .connection-dot{width:7px;height:7px;border:1px solid currentColor;border-radius:50%}#domiso-atlas .connection[data-connected="true"]{color:var(--a-green)}#domiso-atlas .connection[data-connected="true"] .connection-dot{background:currentColor}#domiso-atlas .atlas-toolbar{display:flex;justify-content:space-between;gap:15px;padding:20px 30px 0;flex-wrap:wrap}#domiso-atlas .atlas-tabs,#domiso-atlas .atlas-modes{display:flex;gap:4px;flex-wrap:wrap}#domiso-atlas .atlas-toolbar button{border:0;background:transparent;padding:9px 13px;border-radius:9px;color:var(--a-muted);font-size:14px}#domiso-atlas .atlas-tabs button[aria-pressed="true"]{background:var(--a-hub);color:var(--a-hubink)}#domiso-atlas .atlas-modes{background:var(--a-soft);border-radius:10px;padding:3px}#domiso-atlas .atlas-modes button{padding:5px 12px}#domiso-atlas .atlas-modes button[aria-pressed="true"]{background:var(--a-surface);color:var(--a-ink);box-shadow:0 1px 3px color-mix(in srgb,var(--a-ink) 12%,transparent)}#domiso-atlas .atlas-heading{display:flex;justify-content:space-between;gap:18px;align-items:center;padding:30px 32px 0}#domiso-atlas .eyebrow{font-size:11px;letter-spacing:2px;color:var(--a-muted)}#domiso-atlas h2{font-weight:500;font-size:24px;letter-spacing:-.6px;margin:7px 0 0}#domiso-atlas #atlas-demo{background:var(--a-surface);border:1px solid var(--a-line);padding:9px 13px;border-radius:10px;white-space:nowrap;font-size:14px}#domiso-atlas #atlas-demo:disabled{opacity:.5;cursor:default}#domiso-atlas .atlas-canvas{position:relative;height:365px;margin:16px 24px 0;background-image:radial-gradient(var(--a-line) .7px,transparent .7px);background-size:20px 20px}#domiso-atlas .atlas-wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}#domiso-atlas .wire{fill:none;stroke:var(--a-line);stroke-width:1.5}#domiso-atlas .wire.current{stroke:var(--a-blue);stroke-width:2}#domiso-atlas .flow-dot{fill:var(--a-blue)}#domiso-atlas .edge-label{font-size:12px;fill:var(--a-muted);paint-order:stroke;stroke:var(--a-bg);stroke-width:7px;stroke-linejoin:round}#domiso-atlas .atlas-node{position:absolute;transform:translate(-50%,-50%);width:158px;min-height:106px;background:var(--a-surface);border:1px solid var(--a-line);border-radius:18px;padding:15px 17px;text-align:left;box-shadow:0 6px 14px color-mix(in srgb,var(--a-ink) 4%,transparent);transition:box-shadow .2s,border-color .2s,background .2s}#domiso-atlas .atlas-node:hover{border-color:var(--a-blue)}#domiso-atlas .atlas-node.selected{outline:2px solid var(--a-blue);outline-offset:4px}#domiso-atlas .atlas-node.hub{background:var(--a-hub);color:var(--a-hubink);border-color:var(--a-hub);box-shadow:0 10px 26px color-mix(in srgb,var(--a-hub) 20%,transparent)}#domiso-atlas .node-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px}#domiso-atlas .node-num{font:13px/1.5 ui-monospace,Consolas,monospace;color:var(--a-muted)}#domiso-atlas .hub .node-num{color:#c1d1e8}#domiso-atlas .node-arrow{font-size:14px;opacity:.55}#domiso-atlas .node-title{display:block;font-weight:500;font-size:17px;white-space:nowrap}#domiso-atlas .node-state{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--a-muted);margin-top:6px;min-height:18px}#domiso-atlas .hub .node-state{color:#c1d1e8}#domiso-atlas .node-state::before{content:'';width:5px;height:5px;border-radius:50%;border:1px solid currentColor;flex:none}#domiso-atlas .atlas-node[data-state="active"] .node-state{color:var(--a-green)}#domiso-atlas .atlas-node.hub[data-state="active"] .node-state{color:#a0e7d1}#domiso-atlas .atlas-node[data-state="active"] .node-state::before{background:currentColor}#domiso-atlas .atlas-node[data-state="warning"] .node-state{color:var(--a-amber)}#domiso-atlas .atlas-node.hub[data-state="warning"] .node-state{color:#ffdda2}#domiso-atlas .atlas-node[data-state="error"] .node-state{color:var(--a-red)}#domiso-atlas .atlas-node.demo-current{outline:2px solid var(--a-blue);outline-offset:5px}#domiso-atlas .atlas-context{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:4px 32px 0;padding:18px 0;border-top:1px solid var(--a-line);font-size:14px}#domiso-atlas #atlas-evidence{font-size:12px;color:var(--a-muted);white-space:nowrap}#domiso-atlas .atlas-detail{margin:0 24px 14px;padding:20px 22px;border:1px solid var(--a-line);border-radius:16px;background:var(--a-surface)}#domiso-atlas .detail-heading{display:flex;align-items:center;gap:10px}#domiso-atlas #detail-index{font:13px ui-monospace,Consolas,monospace;color:var(--a-blue)}#domiso-atlas .detail-heading strong{font-weight:500;font-size:18px}#domiso-atlas #detail-close{margin-left:auto;border:0;background:var(--a-soft);width:28px;height:28px;border-radius:50%;font-size:20px}#domiso-atlas .atlas-detail p{margin:9px 0 13px;font-size:15px}#domiso-atlas .detail-children{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 12px}#domiso-atlas .child-chip{background:var(--a-soft);padding:5px 10px;border-radius:7px;font-size:13px}#domiso-atlas details{font-size:13px;color:var(--a-muted)}#domiso-atlas summary{cursor:pointer;width:fit-content;padding:4px 0}#domiso-atlas #detail-files{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}#domiso-atlas #detail-files code{font-size:12px;padding:4px 7px;background:var(--a-soft);border-radius:5px;overflow-wrap:anywhere}#domiso-atlas #detail-observation{font-size:12px}#domiso-atlas .atlas-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 30px;background:var(--a-soft);color:var(--a-muted);font-size:12px}#domiso-atlas .legend-mark{display:inline-block;width:6px;height:6px;border-radius:50%;margin:0 5px 1px 10px;border:1px solid currentColor}#domiso-atlas .legend-mark:first-child{margin-left:0}#domiso-atlas .legend-mark.observed{background:var(--a-green);border-color:var(--a-green)}#domiso-atlas .atlas-detail[hidden]+.atlas-footer{margin-top:0}
+@media(max-width:600px){#domiso-atlas .atlas-head{padding:18px}#domiso-atlas .brand-sub{display:block;margin:0;font-size:12px}#domiso-atlas .atlas-toolbar{padding:16px 16px 0;gap:10px}#domiso-atlas .atlas-toolbar button{padding:8px 10px;font-size:13px}#domiso-atlas .atlas-heading{padding:22px 20px 0;align-items:flex-start;flex-wrap:wrap}#domiso-atlas h2{font-size:21px}#domiso-atlas .atlas-canvas{margin:12px 12px 0}#domiso-atlas .atlas-node{width:142px;min-height:100px;padding:12px 14px}#domiso-atlas .atlas-context{margin:0 20px;align-items:flex-start;flex-direction:column;gap:6px}#domiso-atlas .atlas-footer{padding:13px 20px;align-items:flex-start;flex-direction:column;gap:6px}#domiso-atlas .atlas-detail{margin:0 14px 14px;padding:17px}#domiso-atlas .node-title{font-size:16px}}
+#domiso-atlas #atlas-footnote,#domiso-atlas #atlas-context-text{overflow-wrap:anywhere;min-width:0}
+@media(prefers-reduced-motion:reduce){#domiso-atlas *{transition:none!important}}
+</style>
+<script>
+(()=>{
+  const root=document.getElementById('domiso-atlas');
+  const q=s=>root.querySelector(s);
+  const state={view:'overview',mode:'live',selected:null,snapshot:null,step:-1,timers:[]};
+  const definitions={
+    ui:{title:'桌面界面',short:'把你的操作传进去',description:'你在这里选曲、切换设置；它把指令交给演奏控制，再显示返回的状态。',children:['页面交互','窗口宿主','命令与状态'],files:['web/app.js:75','WebUI.ahk:191','WebState.ahk:3'],evidence:'实况读取主程序发布的状态快照；不代表每一次按钮点击都已完成。'},
+    music:{title:'曲目准备',short:'把曲谱变成音符',description:'TXT / DMS 由主程序解析，MIDI 交给独立准备器；最后都变成可以演奏的音符。',children:['TXT / DMS','MIDI 准备器','事件缓存'],files:['DoMiSo.ahk:4848','MidiDirect.ahk:238','../tools/domiso_midi_prepare.py:286'],evidence:'MIDI 的 preparing、ready、failed 来自软件；TXT 细粒度解析过程尚未观测。'},
+    control:{title:'演奏控制',short:'决定何时弹哪个音',description:'控制中心安排播放、暂停和停止，并把声部选择、速度与真人演奏应用到音符上。',children:['计时播放','分声部','真人演奏'],files:['DoMiSo.ahk:3473','HumanPerformance.ahk','HumanPlayback.ahk'],evidence:'播放与暂停来自主程序标记；逐音符调用链尚未接入。'},
+    follow:{title:'听音识别',short:'听懂现场的旋律',description:'F4 启动独立收音与识别组件，候选音符送回主程序，再决定是否跟弹。',children:['系统声音','音符识别','回声判断'],files:['Ensemble.ahk:305','EnsembleModel.ahk:581','../tools/follower_ml/runtime.py'],evidence:'目前只读取 F4 开关；开关开启不代表已经识别到音符。'},
+    game:{title:'游戏发声',short:'按键送到目标游戏',description:'主程序把音符映射成键盘输入；游戏是否真正发声，还需要声音证据。',children:['目标窗口','游戏键位','实际声音'],files:['DoMiSo.ahk:3256','GameProfiles.ahk','Ensemble.ahk:1668'],evidence:'现有快照不能证明游戏已收到按键或已经发声，所以此站保留“未观测”。'},
+    open:{title:'打开曲目',short:'MIDI / TXT / DMS',description:'File 与曲库共用载入流程。格式不同，准备路线也不同。',children:['选择文件','识别格式','载入曲库'],files:['WebUI.ahk:213','MidiDirect.ahk:200','DesktopUI.ahk'],evidence:'只能确认当前载入文件；不能还原打开文件时的历史事件。'},
+    output:{title:'按键输出',short:'把音符换成按键',description:'发键前会检查静音和声部；进度继续走，不一定代表正在输出按键。',children:['静音检查','声部过滤','键位映射'],files:['DoMiSo.ahk:3256','DoMiSo.ahk:5285'],evidence:'静音开关可读；未静音只表示允许输出，不是发键成功证明。'},
+    audio:{title:'现场声音',short:'来自系统输出音频',description:'F4 从系统输出中采集声音；没有音频、没有识别结果是两种不同情况。',children:['音频设备','连续采集','输入检查'],files:['../tools/follower_ml/reference_capture.py:198','EnsembleModel.ahk:185'],evidence:'当前界面快照没有音频包或音量数据；本节点不会根据 F4 开关自动亮绿。'},
+    memory:{title:'旋律记忆',short:'记住已听到的片段',description:'它把听到的音符记成旋律片段，寻找重复部分；与“我的曲库”分开保存。',children:['现场学习','片段匹配','同步判断'],files:['F4Memory.ahk:18','../tools/follower_ml/heard_melody.py','../tools/follower_ml/predictive_memory.py'],evidence:'新版本提供记忆阶段和匹配状态；旧版本缺少这些字段时显示未提供。'},
+    followout:{title:'跟弹控制',short:'决定是否跟这个音',description:'接收识别结果、判断是否接受，再安排跟弹；停止 F4 会结束会话。',children:['候选判断','跟弹安排','停止与释放'],files:['Ensemble.ahk:587','Ensemble.ahk:1668','EnsembleModel.ahk:909'],evidence:'F4 开关可读，逐次候选决策与发键仍未接入实时地图。'}
+  };
+  const views={
+    overview:{title:'五个部分，一起完成演奏。',code:'01 / SYSTEM MAP',nodes:['ui','music','control','follow','game'],edges:[[0,2,'指令'],[1,2,'音符'],[3,2,'识别结果'],[2,4,'按键']],sentence:'界面发指令，控制中心安排演奏。',steps:[0,1,2,4]},
+    score:{title:'一首曲子，怎样变成声音？',code:'02 / SCORE ROUTE',nodes:['open','music','control','output','game'],edges:[[0,1,'载入'],[1,2,'音符'],[2,3,'调度'],[3,4,'按键']],sentence:'F9 沿着这条路线，把谱面送进游戏。',steps:[0,1,2,3,4]},
+    follow:{title:'听到旋律，然后跟上。',code:'03 / LIVE FOLLOW',nodes:['audio','follow','memory','followout','game'],edges:[[0,1,'音频'],[1,2,'音符'],[2,3,'匹配辅助'],[1,3,'候选'],[3,4,'按键']],sentence:'识别直接送往跟弹控制，旋律记忆提供辅助。',steps:[0,1,3,4]}
+  };
+  const demoCaptions={ui:'你在界面上选曲或调整设置。',music:'准备音符：MIDI 不必先转成 TXT。',control:'控制中心安排节奏与播放。',game:'尝试送入游戏；实际声音需要另行确认。',open:'从文件或曲库打开曲目。',output:'检查静音和声部，再映射成按键。',audio:'采集现场的系统输出音频。',follow:'识别候选音符，不直接操作游戏。',memory:'已听过的旋律可以辅助匹配。',followout:'候选通过检查后，安排一次跟弹。'};
+  let coords=[],nodeElements=[],edgePaths=[];
+  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
+  const svgEl=(tag,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));return n;};
+  function cancelDemo(){state.timers.forEach(clearTimeout);state.timers=[];state.step=-1;q('#atlas-demo').disabled=false;q('#atlas-demo').textContent='走一遍流程 ↗';}
+  function render(){
+    cancelDemo(); const view=views[state.view];
+    root.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===state.view)));
+    root.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));
+    q('#atlas-title').textContent=view.title;q('#atlas-eyebrow').textContent=view.code;q('#atlas-demo').hidden=state.mode!=='learn';
+    q('#atlas-nodes').replaceChildren();nodeElements=[];
+    view.nodes.forEach((id,i)=>{const d=definitions[id],n=el('button','atlas-node'+(id==='control'||id==='followout'?' hub':''));n.type='button';n.dataset.id=id;n.setAttribute('aria-expanded',String(state.selected===id));
+      const top=el('span','node-top');top.append(el('span','node-num',String(i+1).padStart(2,'0')),el('span','node-arrow','↗'));
+      n.append(top,el('span','node-title',d.title),el('span','node-state',d.short));n.addEventListener('click',()=>selectNode(state.selected===id?null:id));q('#atlas-nodes').append(n);nodeElements.push(n);
+    });layout();selectNode(state.selected);updateStatus();
+  }
+  function layout(){
+    const box=q('#atlas-canvas'),w=box.clientWidth,narrow=w<520,overview=state.view==='overview';let h;
+    if(narrow){h=overview?540:660;coords=overview?[[.5,62],[.26,216],[.74,216],[.26,390],[.74,390]].map(([x,y])=>[x*w,y]):[[.5,58],[.5,182],[.5,306],[.5,430],[.5,554]].map(([x,y])=>[x*w,y]);}
+    else if(overview){h=365;coords=[[.17,76],[.17,271],[.5,174],[.83,76],[.83,271]].map(([x,y])=>[x*w,y]);}
+    else {h=365;coords=[[.14,80],[.5,80],[.86,80],[.68,263],[.27,263]].map(([x,y])=>[x*w,y]);}
+    box.style.height=h+'px';nodeElements.forEach((n,i)=>{n.style.left=coords[i][0]+'px';n.style.top=coords[i][1]+'px';});
+    const svg=q('#atlas-wires');svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.replaceChildren();edgePaths=[];
+    const defs=svgEl('defs',{}),marker=svgEl('marker',{id:'atlas-arrowhead',viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:5,markerHeight:5,orient:'auto-start-reverse'});marker.append(svgEl('path',{d:'M 0 1 L 8 5 L 0 9',fill:'none',stroke:'var(--a-muted)','stroke-width':1.5}));defs.append(marker);svg.append(defs);
+    views[state.view].edges.forEach(([a,b,label],i)=>{
+      const [ax,ay]=coords[a],[bx,by]=coords[b],dx=bx-ax,dy=by-ay,horiz=Math.abs(dx)>Math.abs(dy),rw=nodeElements[a].offsetWidth/2,rh=nodeElements[a].offsetHeight/2;
+      let x1=ax,y1=ay,x2=bx,y2=by,d,lx,ly;
+      if(narrow&&!overview&&Math.abs(b-a)>1){x1=ax+rw;y1=ay;x2=bx+rw;y2=by;const bend=Math.min(w-8,ax+rw+30);d=`M${x1},${y1} C${bend},${y1} ${bend},${y2} ${x2},${y2}`;lx=bend;ly=(y1+y2)/2;}
+      else if(horiz){x1+=Math.sign(dx)*rw;x2-=Math.sign(dx)*rw;const mid=(x1+x2)/2;d=`M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`;lx=mid;ly=(y1+y2)/2-10;}
+      else{y1+=Math.sign(dy)*rh;y2-=Math.sign(dy)*rh;const mid=(y1+y2)/2;d=`M${x1},${y1} C${x1},${mid} ${x2},${mid} ${x2},${y2}`;lx=(x1+x2)/2+(narrow&&!overview?28:0);ly=mid-8;}
+      const p=svgEl('path',{d,class:'wire','marker-end':'url(#atlas-arrowhead)'});svg.append(p);edgePaths.push(p);
+      if(!(narrow&&overview)&&!(narrow&&state.view==='follow'&&Math.abs(b-a)>1)){const t=svgEl('text',{x:lx,y:ly,'text-anchor':'middle',class:'edge-label'});t.textContent=label;svg.append(t);}
+    });
+  }
+  function selectNode(id){state.selected=id;nodeElements.forEach(n=>{n.classList.toggle('selected',n.dataset.id===id);n.setAttribute('aria-expanded',String(n.dataset.id===id));});const d=definitions[id];q('#atlas-detail').hidden=!d;if(!d)return;
+    q('#detail-index').textContent=String(views[state.view].nodes.indexOf(id)+1).padStart(2,'0');q('#detail-title').textContent=d.title;q('#detail-description').textContent=d.description;
+    q('#detail-children').replaceChildren(...d.children.map(t=>el('span','child-chip',t)));q('#detail-files').replaceChildren(...d.files.map(t=>el('code','',t)));q('#detail-observation').textContent=d.evidence;
+  }
+  function nodeStatus(id){const s=state.snapshot;if(state.mode==='learn')return ['idle',definitions[id].short];if(!s?.connected)return ['unknown',definitions[id].short];const p=s.playback||{},o=s.options||{},m=s.midi||{};
+    if(id==='ui')return ['active','已读到状态'];
+    if(id==='open')return s.song?.loaded?['active',s.song.format+' 已载入']:['idle','尚未载入'];
+    if(id==='music'){if(s.song?.format==='MIDI'){if(m.status==='ready')return ['active','MIDI 已就绪'];if(m.status==='preparing')return ['warning','正在准备'];if(m.status==='failed')return ['error','准备失败'];}return s.song?.loaded?['idle','曲目已载入']:['idle','等待曲目'];}
+    if(id==='control'){if(p.paused)return ['warning','已暂停'];if(p.playing)return ['active',p.mode==='listen'?'本地试听中':'按谱演奏中'];if(o.follow)return ['idle','F4 模式'];return ['idle','等待开始'];}
+    if(id==='follow'||id==='followout')return o.follow?['warning','F4 已开启']:['idle','F4 未开启'];
+    if(id==='output')return o.mute?['warning','输出已静音']:['unknown','允许输出 · 未观测'];
+    if(id==='memory'){if(!s.memory)return ['unknown','此版本未提供'];if(!s.memory.enabled)return ['idle','记忆已关闭'];if(!o.follow)return ['idle','记忆已开启'];if(s.memory.canSync)return ['active','允许预测同步'];return ['warning',s.memory.matched?'已有匹配':'正在聆听'];}
+    return ['unknown','实际结果未观测'];
+  }
+  function updateStatus(){nodeElements.forEach(n=>{const [kind,label]=nodeStatus(n.dataset.id);n.dataset.state=kind;n.querySelector('.node-state').textContent=label;n.classList.toggle('demo-current',state.step===views[state.view].nodes.indexOf(n.dataset.id));});
+    const s=state.snapshot,connected=!!s?.connected;q('#atlas-connection').dataset.connected=String(connected&&state.mode==='live');q('#atlas-connection-text').textContent=state.mode==='learn'?'流程讲解 · 非实时':connected?`本机已连接 · ${s.version}`:s?.reason||'探索模式';
+    if(state.step<0){let message=views[state.view].sentence;
+      if(state.mode==='live'&&connected){const p=s.playback||{};if(state.view==='follow')message=s.memory?.status||(s.options?.follow?'F4 已开启；声音和音符细节尚未接入。':'F4 当前未开启。');else message=p.paused?'目前已暂停，等待继续。':p.playing?(p.mode==='listen'?'正在本地试听。':'正在按谱演奏。'):s.preparing?'正在准备曲目。':'软件已连接，等待操作。';}
+      if(state.mode==='live'&&!connected)message=s?.reason||'本地地图可跟随软件变化；这里可以切换到讲解。';q('#atlas-context-text').textContent=message;
+    }
+    q('#atlas-evidence').textContent=state.mode==='learn'?'按源码讲解':connected?'每秒读取 · 非逐音符追踪':'暂无实时数据';
+    q('#atlas-footnote').textContent=connected?`${s.gameLabel} · ${s.song?.loaded?s.song.title:'未载入曲目'}`:s?.otherVersions?.length?`检测到旧版 ${s.otherVersions.join(' / ')} · 未用于实况`:'依据 4.6.6 源码 · 启动正式版后自动连接';
+  }
+  function demonstrate(){cancelDemo();q('#atlas-demo').disabled=true;const view=views[state.view],reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    view.steps.forEach((index,step)=>{state.timers.push(setTimeout(()=>{state.step=index;updateStatus();q('#atlas-context-text').textContent='讲解：'+demoCaptions[view.nodes[index]];edgePaths.forEach(p=>p.classList.remove('current'));const prior=view.steps[step-1];const edge=view.edges.findIndex(e=>e[0]===prior&&e[1]===index);if(edge>=0){const p=edgePaths[edge];p.classList.add('current');if(!reduced){const dot=svgEl('circle',{r:4,class:'flow-dot'}),motion=svgEl('animateMotion',{dur:'.7s',path:p.getAttribute('d'),fill:'freeze'});dot.append(motion);q('#atlas-wires').append(dot);state.timers.push(setTimeout(()=>dot.remove(),800));}}},step*1700));});
+    state.timers.push(setTimeout(()=>{state.step=-1;edgePaths.forEach(p=>p.classList.remove('current'));q('#atlas-demo').disabled=false;updateStatus();},view.steps.length*1700));
+  }
+  root.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{state.view=b.dataset.view;state.selected=null;render();}));
+  root.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{state.mode=b.dataset.mode;render();}));q('#detail-close').addEventListener('click',()=>selectNode(null));q('#atlas-demo').addEventListener('click',demonstrate);
+  window.DomisoMap={acceptSnapshot(snapshot){state.snapshot=snapshot;updateStatus();}};
+  render();new ResizeObserver(()=>layout()).observe(q('#atlas-canvas'));
+  if(globalThis.Tweak){const style={radius:22};const tweak=new Tweak({container:root,onChange:()=>root.style.setProperty('--a-radius',style.radius+'px')});tweak.addSlider(style,'radius',{label:'外框圆角',min:0,max:28,unit:'px'});}
+})();
+</script>

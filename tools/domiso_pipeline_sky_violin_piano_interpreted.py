@@ -446,7 +446,7 @@ def write_report(
     path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 
 
-def convert(args: argparse.Namespace) -> dict[str, object]:
+def convert(args: argparse.Namespace, prepare_only: bool = False) -> dict[str, object]:
     downloads = Path(args.downloads).expanduser()
     input_path = normal.resolve_midi_path(args.midi, downloads)
     parsed = core.parse_midi(str(input_path))
@@ -488,6 +488,15 @@ def convert(args: argparse.Namespace) -> dict[str, object]:
         max(1, min(8, int(args.piano_max_poly))),
     )
 
+    if prepare_only:
+        return {
+            "voices": {
+                "A": normal.base.intervals_to_segments_limited(violin_intervals, total_steps, 1),
+                "B": normal.base.intervals_to_segments_limited(piano_intervals, total_steps, max(1, min(8, int(args.piano_max_poly)))),
+            },
+            "tempo_steps": mapping_info["tempo_steps"],
+            "profile": profile_name,
+        }
     out_dir = Path(args.out_dir).expanduser()
     violin_path, piano_path, report_path, version = next_interpreted_version_paths(out_dir, input_path.stem)
     safe_title = core.normalize_output_base(input_path.stem).replace(" ", "-")

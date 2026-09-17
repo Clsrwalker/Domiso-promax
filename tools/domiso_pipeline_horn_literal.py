@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 from __future__ import annotations
 
 import argparse
@@ -468,7 +468,7 @@ def next_script_output_path(out_dir: str, midi_base: str, script_name: str):
     return os.path.join(song_dir, f"{safe_base}_domiso_{script_name}_v{mx + 1}.txt")
 
 
-def convert_midi(input_midi: str, out_dir: str, profile_name: str):
+def convert_midi(input_midi: str, out_dir: str, profile_name: str, prepare_only: bool = False):
     p = PROFILES[profile_name]
     parsed = core.parse_midi(input_midi)
     tpb = parsed["tpb"]
@@ -490,6 +490,10 @@ def convert_midi(input_midi: str, out_dir: str, profile_name: str):
     seg_c = intervals_to_segments_limited(merged["C"], total_steps, p.c_max_poly)
 
     tempo_steps = core.build_tempo_steps(tempos, tick_per_step)
+    # Direct MIDI playback consumes the arrangement before score serialization.
+    if prepare_only:
+        return {"voices": {"A": seg_a, "B": seg_b, "C": seg_c}, "tempo_steps": tempo_steps, "profile": profile_name}
+
     lines_a = serialize_voice_horn(seg_a, tempo_steps)
     lines_b = serialize_voice_horn(seg_b, tempo_steps)
     lines_c = serialize_voice_horn(seg_c, tempo_steps)

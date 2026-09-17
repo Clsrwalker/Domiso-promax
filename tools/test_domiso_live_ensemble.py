@@ -1222,6 +1222,53 @@ def function_block(source: str, name: str) -> str:
     raise AssertionError(f"Unclosed function: {name}")
 
 
+def test_timbre_profile_bank(repo: Path) -> None:
+    """Verify all compact profiles and their octave-correction behavior."""
+    profile_path = repo / "Domiso" / "EnsembleTimbreProfiles.ahk"
+    rows: list[tuple[str, int, str, list[float]]] = []
+    for line in profile_path.read_text(encoding="utf-8-sig", errors="strict").splitlines():
+        if not re.match(r"^[HPL]\|", line):
+            continue
+        instrument, note_text, phase, payload = line.split("|")
+        values = [float(value) for value in payload.split(",")]
+        assert len(values) == 42
+        rows.append((instrument, int(note_text), phase, values))
+
+    assert len(rows) == 126
+    assert {row[0] for row in rows} == {"H", "P", "L"}
+    assert {row[1] for row in rows} == set(range(21))
+    assert {row[2] for row in rows} == {"A", "B"}
+    assert len({(row[0], row[1], row[2]) for row in rows}) == 126
+
+    normalized: list[tuple[int, list[float]]] = []
+    for _, note, _, values in rows:
+        norm = math.sqrt(sum(value * value for value in values))
+        assert norm > 0
+        normalized.append((note, [value / norm for value in values]))
+
+    corrected = 0
+    legacy_correct = 0
+    for _, expected_note, _, values in rows:
+        norm = math.sqrt(sum(value * value for value in values))
+        observed = [value / norm for value in values]
+        note_scores = [-1.0] * 21
+        for note, profile in normalized:
+            score = sum(left * right for left, right in zip(observed, profile))
+            note_scores[note] = max(note_scores[note], score)
+        corrected += max(range(21), key=note_scores.__getitem__) == expected_note
+
+        powers = [
+            values[index] ** 2 + 0.20 * values[index + 1] ** 2
+            for index in range(0, 42, 2)
+        ]
+        threshold = max(powers) * 0.30
+        legacy_note = max(index for index, power in enumerate(powers) if power >= threshold)
+        legacy_correct += legacy_note == expected_note
+
+    assert corrected == 126
+    assert legacy_correct <= 90, "profile test no longer exercises octave errors"
+
+
 def test_source_contract(repo: Path) -> None:
     """Check the production hook after the AHK implementation is installed."""
     domiso = repo / "Domiso"
@@ -1232,6 +1279,27 @@ def test_source_contract(repo: Path) -> None:
         encoding="utf-8-sig", errors="strict"
     )
     main = (domiso / "DoMiSo.ahk").read_text(
+        encoding="utf-8-sig", errors="strict"
+    )
+    timbre = (domiso / "EnsembleTimbre.ahk").read_text(
+        encoding="utf-8-sig", errors="strict"
+    )
+    follow = (domiso / "EnsembleFollow.ahk").read_text(
+        encoding="utf-8-sig", errors="strict"
+    )
+    score = (domiso / "EnsembleScore.ahk").read_text(
+        encoding="utf-8-sig", errors="strict"
+    )
+    follower = (domiso / "EnsembleFollower.ahk").read_text(
+        encoding="utf-8-sig", errors="strict"
+    )
+    gui = (domiso / "Gui.ahk").read_text(
+        encoding="utf-8-sig", errors="strict"
+    )
+    model_bridge = (domiso / "EnsembleModel.ahk").read_text(
+        encoding="utf-8-sig", errors="strict"
+    )
+    model_runtime = (repo / "tools" / "follower_ml" / "runtime.py").read_text(
         encoding="utf-8-sig", errors="strict"
     )
 
@@ -1281,6 +1349,47 @@ def test_source_contract(repo: Path) -> None:
     assert "Bdim" in live
     assert "ensemble_score_follow_" not in live
     assert "ensemble_score_accompaniment_plan" not in live
+
+    assert "#Include EnsembleTimbreProfiles.ahk" in main
+    assert "#Include EnsembleTimbre.ahk" in main
+    assert "#Include EnsembleFollow.ahk" in main
+    assert "ensemble_timbre_init()" in ensemble
+    assert "ensemble_timbre_match(energies.timbreFeatures, nowMs)" in ensemble
+    assert "timbreFeatures.Push(Sqrt(Max(0.0, fundamental)))" in ensemble
+    assert "timbreFeatures.Push(Sqrt(Max(0.0, harmonic)))" in ensemble
+    assert "if(IsObject(timbreMatch) && timbreMatch.reliable" in ensemble
+    assert "if(singleLike)" in timbre
+    assert "Loop, 4" in timbre
+    assert "coefficient < firstCoefficient * 0.28" in timbre
+    assert "polyphonicEvidence := selected.Length() > 1" in timbre
+    assert "polyphonicEvidence ? 0.66 : 0.78" in timbre
+    assert "ensemble_timbre_note_mask_factor" in timbre
+    assert "ensemble_timbre_self_test()" in main
+    assert "ensemble_follow_self_test()" in main
+    assert "ensemble_score_sync_self_test()" in main
+    assert "#Include DesktopUI.ahk" in gui
+    desktop = (domiso / "DesktopUI.ahk").read_text(encoding="utf-8-sig")
+    assert "跟读 · 谐律琴|跟读 · 跃动灵音|跟读 · 风物之诗琴|鼓 ASKL|手鼓 8 键" in desktop
+    assert '"ensemble_select"' in desktop and "gfunc_ensemble_select" in desktop
+    assert "#Include EnsembleModel.ahk" in main
+    assert "ensemble_model_start()" in ensemble
+    assert "ensemble_model_poll(nowMs)" in ensemble
+    assert "ensemble_model_note_sent(noteIndex, durationMs, modelSequence)" in ensemble
+    assert "ensemble_follow_model_event(onsetMs, match" in follow
+    assert 'item.modelTrusted := match.HasKey("modelTrusted")' in follow
+    assert 'ensemble_follow_model_candidate(match, voiceANote, 0.34)' in follow
+    assert 'candidate_floor = self.threshold * 0.68' in model_runtime
+    assert 'event[8] == 2' in model_runtime
+    calibration = (domiso / "F4Calibration.ahk").read_text(encoding="utf-8-sig")
+    release_version = (domiso / "version.txt").read_text(encoding="utf-8-sig").strip()
+    follower_name = f"DomisoFollowerHost_v{release_version}.exe"
+    assert f"FileInstall, follower_runtime\\{follower_name}" in calibration
+    assert "ensemble_model_host_path := f4_packaged_host()" in model_bridge
+    assert 'payload := "DML1|" ensemble_model_token "|PLAY|"' in model_bridge
+    assert '"|GUIDE|" guideNote' in model_bridge
+    assert (domiso / "follower_runtime" / follower_name).is_file()
+    assert "#Include EnsembleScore.ahk" in main
+    assert "#Include EnsembleFollower.ahk" in main
 
     plan_block = function_block(live, "ensemble_live_arrangement_plan")
     fallback_ready_block = function_block(
@@ -1523,32 +1632,406 @@ def test_source_contract(repo: Path) -> None:
     piano_tick = function_block(ensemble, "ensemble_process_pending_piano")
     observe_block = function_block(ensemble, "ensemble_live_observe")
     score_period_block = function_block(ensemble, "ensemble_live_score_period")
-    analysis_block = function_block(ensemble, "ensemble_live_io_analyze")
+    analysis_block = function_block(follow, "ensemble_follow_analyze")
     meter_block = function_block(ensemble, "ensemble_live_meter_candidates")
-    schedule_block = function_block(ensemble, "ensemble_live_io_schedule")
+    schedule_block = function_block(follow, "ensemble_follow_schedule")
     emit_block = function_block(ensemble, "ensemble_live_io_emit")
     release_due_block = function_block(ensemble, "ensemble_live_io_release_due")
     release_all_block = function_block(ensemble, "ensemble_live_io_release_all")
     clear_block = function_block(ensemble, "ensemble_io_clear_output")
+    extract_block = function_block(ensemble, "ensemble_live_extract_energies")
+    cancel_release_block = function_block(
+        ensemble, "ensemble_live_io_cancel_release_key"
+    )
     self_mask_block = function_block(ensemble, "ensemble_live_apply_self_mask")
     output_probe_block = function_block(ensemble, "ensemble_piano_output_test")
 
-    assert "ensemble_live_start(" in start_block
-    assert 'timerPeriod := ensemble_mode = "piano" ? 8 : 15' in start_block
+    decide_block = function_block(follow, "ensemble_follow_decide")
+    polyphonic_block = function_block(
+        follow, "ensemble_follow_match_is_polyphonic"
+    )
+    chord_guide_block = function_block(
+        follow, "ensemble_follow_chord_voice_a_candidate"
+    )
+    pending_block = function_block(follow, "ensemble_follow_new_pending")
+    onset_follow_block = function_block(follow, "ensemble_follow_onset")
+    model_event_block = function_block(follow, "ensemble_follow_model_event")
+    follow_init_block = function_block(follow, "ensemble_follow_init")
+    follow_start_block = function_block(follow, "ensemble_follow_start")
+    uses_loaded_score_block = function_block(follow, "ensemble_follow_uses_loaded_score")
+    audio_gate_block = function_block(follow, "ensemble_follow_audio_gate")
+    renewed_attack_block = function_block(
+        follow, "ensemble_follow_renewed_attack_shape"
+    )
+    directional_shape_block = function_block(
+        follow, "ensemble_follow_directional_shape"
+    )
+    directional_probe_block = function_block(
+        follow, "ensemble_follow_directional_probe"
+    )
+    echo_recover_block = function_block(
+        follow, "ensemble_follow_echo_recover_match"
+    )
+    echo_recovery_shape_block = function_block(
+        follow, "ensemble_follow_echo_recovery_shape"
+    )
+    voice_a_reference_block = function_block(
+        follow, "ensemble_follow_voice_a_reference"
+    )
+    voice_a_hint_block = function_block(
+        follow, "ensemble_follow_apply_voice_a_hint"
+    )
+    voice_a_due_block = function_block(
+        follow, "ensemble_follow_voice_a_due"
+    )
+    uses_voice_a_block = function_block(
+        follow, "ensemble_follow_uses_voice_a_group"
+    )
+    score_snapshot_block = function_block(
+        score, "ensemble_score_snapshot_refresh"
+    )
+    prediction_groups_block = function_block(
+        score, "ensemble_score_build_prediction_groups"
+    )
+    score_observe_block = function_block(
+        follower, "ensemble_score_follow_observe"
+    )
+    score_seed_block = function_block(
+        follower, "ensemble_score_follow_seed"
+    )
+    contour_seed_block = function_block(
+        follower, "ensemble_score_follow_contour_seed"
+    )
+    predict_time_block = function_block(
+        follower, "ensemble_score_follow_predict_time"
+    )
+    predict_live_time_block = function_block(
+        follower, "ensemble_score_follow_predict_live_ms"
+    )
+    predictive_candidate_block = function_block(
+        follow, "ensemble_follow_predict_candidate"
+    )
+    predictive_schedule_block = function_block(
+        follow, "ensemble_follow_predict_schedule"
+    )
+    predictive_confirm_block = function_block(
+        follow, "ensemble_follow_predict_confirm"
+    )
+    predictive_natural_block = function_block(
+        follow, "ensemble_follow_predict_natural_confirm"
+    )
+    predictive_accept_block = function_block(
+        follow, "ensemble_follow_predict_accepts_onset"
+    )
+    follow_status_block = function_block(
+        follow, "ensemble_follow_update_runtime_status"
+    )
+
+    assert "ensemble_follow_start(" in start_block
+    # Ordinary F4 has no score-guided mode. A previous loaded/locked score or
+    # stale internal opt-in must not rewrite live pitch or articulation.
+    assert "ensemble_follow_score_guided := 0" in follow_init_block
+    assert "return ensemble_follow_score_guided = 1" in uses_loaded_score_block
+    assert follow_start_block.index("ensemble_follow_init()") < follow_start_block.index(
+        "ensemble_follow_active := 1"
+    )
+    assert "ensemble_score_snapshot_refresh()" not in start_block
+    assert "ensemble_live_start(" not in start_block
+    assert 'timerPeriod := ensemble_mode = "piano" ? 5 : 15' in start_block
     assert 'DllCall("winmm\\timeBeginPeriod", "UInt", 1)' in start_block
-    assert "ensemble_live_stop(" in stop_block
+    assert "ensemble_follow_stop(" in stop_block
+    assert "ensemble_live_stop(" not in stop_block
     assert "ensemble_io_clear_output(" in stop_block
     assert 'DllCall("winmm\\timeEndPeriod", "UInt", 1)' in stop_block
-    assert "ensemble_live_observe(" in onset_block
-    assert "ensemble_live_tick(" in piano_tick
+    assert "ensemble_follow_onset(" in onset_block
+    assert "ensemble_live_observe(" not in onset_block
+    assert "ensemble_follow_audio_gate(" in audio_packet_block
+    assert "ensemble_follow_schedule(" in piano_tick
+    assert "ensemble_follow_analyze(" in piano_tick
+    assert "ensemble_live_tick(" not in piano_tick
     assert "ensemble_live_observe_timing(" in observe_block
     assert "matchedWeight" in score_period_block
     assert "errorWeight / Max(0.001, matchedWeight)" in score_period_block
     assert "errorWeight / Max(0.001, alignedWeight)" not in score_period_block
-    assert "ensemble_live_observe_energies(" in analysis_block
-    assert "ensemble_live_arrangement_plan(" in schedule_block
-    assert "ensemble_live_ack_plan(item)" in schedule_block
+    assert "ensemble_timbre_match(energies.timbreFeatures, -1)" in analysis_block
+    assert "ensemble_follow_echo_recover_match(energies, match, item, nowMs)" in analysis_block
+    assert "nowMs - ensemble_follow_last_scan_ms < 8.0" in analysis_block
+    assert "ensemble_follow_directional_probe(nowMs)" in analysis_block
+    assert "analysisSamples := item.attempts < 1 ? 432 : 600" in analysis_block
+    assert "ensemble_live_extract_energies(analysisSamples)" in analysis_block
+    assert "ensemble_follow_decide(item, match, nowMs)" in analysis_block
+    assert "ensemble_score_follow_observe(item.onsetMs, alignmentNote" in analysis_block
+    assert "scoreGuided := ensemble_follow_uses_loaded_score()" in analysis_block
+    assert "wasAligned := scoreGuided && ensemble_score_ready" in analysis_block
+    assert "if(scoreGuided && ensemble_score_ready && !scorePriorApplied)" in analysis_block
+    assert "usesVoiceAGroup := scoreGuided && ensemble_score_ready" in analysis_block
+    assert "ensemble_follow_voice_a_reference(decision.note, match" in analysis_block
+    assert "ensemble_follow_predict_natural_confirm(usesVoiceAGroup, match)" in analysis_block
+    assert '"noteIndices":[followNote]' in analysis_block
+    assert '"followExact":1' in analysis_block
+    assert '"melodyShadow":1' in analysis_block
+    assert 'match.HasKey("sessionHoldMs")' in analysis_block
+    assert "Min(520.0, Max(75.0, match.sessionHoldMs))" in analysis_block
+    assert "referenceDurationMs := modelDriven ? 210.0 : 78.0" in analysis_block
+    assert '"replaceMelody":modelDriven ? 1 : 0' in analysis_block
+    assert "ensemble_live_io_emit(plan, nowMs)" in analysis_block
+    assert "ensemble_live_io_emit(" not in schedule_block
+    assert "ensemble_follow_score_schedule" not in follow
+    assert follow.count("ensemble_live_io_emit(") == 1
+    assert "ensemble_live_io_emit(" not in predictive_schedule_block
+    assert "return 0" in predictive_schedule_block
+    assert "ensemble_follow_predict_schedule(nowMs)" not in schedule_block
+    assert "ensemble_follow_acquisition_silent(ensemble_score_ready" not in analysis_block
+    assert "ensemble_follow_uses_voice_a_group(followNote" in analysis_block
+    assert "followNote = voiceANote" in uses_voice_a_block
+    assert "if(!usesVoiceAGroup)" in analysis_block
+    assert "voiceAGroupTime <= ensemble_follow_last_voice_a_group_time + 26.0" in analysis_block
+    assert "ensemble_follow_duplicate_drop_count += 1" in analysis_block
+    assert "ensemble_follow_last_voice_a_group_time := voiceAGroupTime" in analysis_block
+    assert "ensemble_live_arrangement_plan(" not in schedule_block
+    assert "ensemble_live_ack_plan(" not in schedule_block
     assert "Array()" in clear_block
+
+    # Analysis starts after one short post-attack window. Exceptionally clean,
+    # non-echo evidence can pass once; ordinary notes still require two frames.
+    assert '"dueMs":onsetMs + 8.0' in pending_block
+    assert '"expiresMs":onsetMs + 220.0' in pending_block
+    assert "item.dueMs := nowMs + 8.0" in decide_block
+    assert "polyphonicLive && match.score >= 0.66" in decide_block
+    assert "match.score >= 0.84 && match.margin >= 0.024" in decide_block
+    assert "item.candidateCount += 1" in decide_block
+    assert "stableCandidate := modelTrusted || fastClean || fastGuided" in decide_block
+    assert 'item.HasKey("modelTrusted") && item.modelTrusted' in decide_block
+    assert "|| item.candidateCount >= 2" in decide_block
+    assert "item.candidateCount := 0" in decide_block
+    assert "fastConfidence" not in decide_block
+    assert "thirdFrame" not in decide_block
+    assert 'match.HasKey("bestNote")' in decide_block
+    assert "ensemble_follow_match_is_polyphonic(match) ? match.note : match.bestNote" in decide_block
+    assert "ensemble_follow_chord_voice_a_candidate(match, expectedVoiceANote)" in decide_block
+    assert "!polyphonicLive || chordGuideNote >= 0" in decide_block
+    assert 'result.action := "emit"' in decide_block
+    assert "result.note := noteIndex" in decide_block
+    assert "item.attempts >= 14" in decide_block
+    assert "fastClean := !item.echoRisk" in decide_block
+    assert "match.score >= 0.965 && match.margin >= 0.055" in decide_block
+    assert 'match.HasKey("echoRecovered")' in decide_block
+    assert "fastGuided := !item.echoRisk && !item.scoreProbe" in decide_block
+    assert "fastEchoGuided := !item.scoreProbe && !item.hardEchoRisk" in decide_block
+    assert "rawExactlyExpected := voiceADue" in decide_block
+    assert "match.score >= 0.95 && match.margin >= 0.048" in decide_block
+
+    # One attack cannot retrigger until the envelope deeply falls for 32 ms.
+    # There is no strong-tail bypass; local output keeps the echo guard/window.
+    assert "ensemble_follow_gate_armed" in audio_gate_block
+    assert "ensemble_follow_gate_quiet_since_ms" in audio_gate_block
+    assert ">= 32.0" in audio_gate_block
+    assert "ensemble_follow_gate_peak_energy * 0.24" in audio_gate_block
+    assert "clearSecondAttack" not in audio_gate_block
+    assert "ensemble_follow_renewed_attack_shape(" in audio_gate_block
+    assert "ensemble_follow_voice_a_due(nowMs" in audio_gate_block
+    assert "ensemble_follow_gate_last_onset_probe := 1" in audio_gate_block
+    assert "energy >= valley * 1.38" in renewed_attack_block
+    assert '"scoreProbe":0' in pending_block
+    assert '"hardEchoRisk":0' in pending_block
+    assert "item.scoreProbe := predictiveConfirm || ensemble_follow_gate_last_onset_probe" in onset_follow_block
+    assert "echoAge < 45.0" in onset_follow_block
+    assert "&& !predictiveConfirm" in onset_follow_block
+    assert "item.predictiveConfirm := predictiveConfirm" in onset_follow_block
+    assert "item.scoreProbe := predictiveConfirm" in onset_follow_block
+    assert "!predictiveConfirm && echoAge >= 45.0" in onset_follow_block
+    assert "echoAge >= 45.0" in onset_follow_block
+    assert "echoAge < 78.0 ? 1 : 0" in onset_follow_block
+    assert "echoAge < 420.0" in onset_follow_block
+    assert "item.echoRisk := 1" in onset_follow_block
+    assert "Mod(noteIndex, 7) = Mod(item.echoNote, 7)" in decide_block
+    assert "item.candidateCount >= 3" in decide_block
+    assert "match.score >= 0.94 && match.margin >= 0.040" in decide_block
+    assert "if(candidateFollowsDue)" in decide_block
+    assert "item.echoAge >= 240.0" in decide_block
+    assert "repeatedVoiceADue || unscoredRepeatSafe" in decide_block
+    assert "ensemble_follow_voice_a_due(item.onsetMs" in decide_block
+    assert "rawMatchesExpected := voiceADue" in decide_block
+    assert "candidateFollowsDue := voiceADue" in decide_block
+    assert "if(candidateFollowsDue" in decide_block
+    assert "detectedNote := expectedVoiceANote" in decide_block
+    assert "dueRepeatsLast" in decide_block
+    assert 'minGap := ensemble_mode = "piano" ? 45 : 220' in onset_block
+    assert "expectedEnergy >= ownEnergy * 1.18" in directional_shape_block
+    assert "expectedEnergy >= strongestOther * 0.70" in directional_shape_block
+    assert "ensemble_follow_voice_a_due(nowMs" in directional_probe_block
+    assert "ensemble_live_extract_energies(432)" in directional_probe_block
+    assert "ensemble_follow_directional_count < 2" in directional_probe_block
+    assert "item.scoreProbe := 1" in directional_probe_block
+    assert "ensemble_follow_pending.Push(item)" in directional_probe_block
+    assert "sampleCount <= 432 ? ensemble_pitch_window_fast" in extract_block
+    assert "item.echoAge < 90.0" in echo_recover_block
+    assert "ensemble_follow_voice_a_due(item.onsetMs" in echo_recover_block
+    assert "ensemble_follow_echo_recovery_shape(" in echo_recover_block
+    assert "ensemble_timbre_match(energies.timbreFeatures" in echo_recover_block
+    assert ", nowMs, item.echoNote)" in echo_recover_block
+    assert "recoveredNote != expectedNote" in echo_recover_block
+    assert "recovered.echoRecovered := 1" in echo_recover_block
+    assert "expectedEnergy >= ownEnergy * 0.70" in echo_recovery_shape_block
+    assert "maskOnlyNote := -1" in timbre
+    assert "onlyNote >= 0" in timbre
+    assert 'match.HasKey("polyphonicEvidence")' in polyphonic_block
+    assert 'match.HasKey("selected")' in polyphonic_block
+    assert "selectedNote = voiceANote" in chord_guide_block
+    assert "Mod(selectedNote, 7) = Mod(voiceANote, 7)" in chord_guide_block
+    assert "ensemble_follow_chord_voice_a_candidate(match, voiceANote)" in voice_a_hint_block
+    assert "!polyphonic || chordGuideNote >= 0" in voice_a_hint_block
+    for forbidden_follow_gate in (
+        "ensemble_live_beat",
+        "ensemble_live_meter",
+        "ensemble_live_chord",
+        "ensemble_live_arrangement_plan",
+        "melodyNote + 7",
+        "melodyNote - 7",
+    ):
+        assert forbidden_follow_gate not in follow, (
+            f"active score-sync path still depends on {forbidden_follow_gate}"
+        )
+
+    # Dormant score utilities retain their explicit Voice-A contract, but their
+    # opt-in guard prevents a loaded snapshot from affecting ordinary F4.
+    for guarded in (voice_a_hint_block, voice_a_due_block, voice_a_reference_block,
+                    predictive_candidate_block):
+        assert "if(!ensemble_follow_uses_loaded_score()" in guarded
+    assert 'sourceEvent.HasKey("voiceMask")' in score_snapshot_block
+    assert 'if(event.voiceMask & 1)' in score_snapshot_block
+    assert "ensemble_score_build_groups(guideEvents)" in score_snapshot_block
+    assert "else\n\t\tanchors := Array()" in score_snapshot_block
+    assert "hasVoiceA && events.Length()" in score_snapshot_block
+    assert "ensemble_score_extract_melody(groups)" not in score_snapshot_block
+    assert "ensemble_score_build_prediction_groups(anchors)" in score_snapshot_block
+    assert '"notes":[anchor.note]' in prediction_groups_block
+    assert "anchor.duration" in prediction_groups_block
+    assert "nextGapMs * 0.72" in prediction_groups_block
+    assert "voiceMask" not in prediction_groups_block
+
+    # Arrangement differences are matched by a beam of score hypotheses with a
+    # stable diatonic transpose and an early global interval-contour reseed.
+    assert score_observe_block.index("if(!ensemble_follow_uses_loaded_score()") < score_observe_block.index(
+        "ensemble_follow_observation_count += 1"
+    )
+    assert "hypothesis.transpose" in score_observe_block
+    assert "ensemble_score_follow_contour_seed(" in score_observe_block
+    assert "Max(0.45, Min(2.20, liveGap / scoreGap))" in score_observe_block
+    assert "transpose := noteIndex - anchor.note" in score_seed_block
+    assert "ensemble_score_follow_interval_score(" in contour_seed_block
+    assert '"transpose":transpose' in contour_seed_block
+    assert "ensemble_follow_transpose_steps" in follower
+    assert "ensemble_follow_low_streak < 2" in score_observe_block
+    assert "liveMs - ensemble_follow_start_ms >= 6500" in score_observe_block
+    assert "ensemble_follow_observation_count >= 6" in score_observe_block
+    assert "arrangedLive :=" in follower
+    assert "different arrangement with ornament and skipped guide note still locks" in follower
+    assert "ensemble_follow_anchor_score_ms" in predict_time_block
+    assert "/ Max(0.45, ensemble_follow_tempo_ratio)" in predict_time_block
+    assert "* Max(0.45, ensemble_follow_tempo_ratio)" in predict_live_time_block
+
+    # TXT prediction may inspect the next Voice-A group, but the compatibility
+    # scheduler is deliberately output-free. A live acoustic event is mandatory.
+    assert 'ensemble_follow_state != "locked"' in predictive_candidate_block
+    assert "ensemble_follow_confidence < 0.70" in predictive_candidate_block
+    assert "ensemble_follow_last_observation_score < 0.66" in predictive_candidate_block
+    assert "ensemble_follow_last_voice_a_group_time < 0" in predictive_candidate_block
+    assert "ensemble_follow_predict_chain_count >= ensemble_follow_predict_max_chain" in predictive_candidate_block
+    assert "liveGapMs > 1200.0" in predictive_candidate_block
+    assert "ensemble_score_follow_predict_live_ms(nextGroup.time)" in predictive_candidate_block
+    assert '"dueMs":expectedLiveMs - leadMs' in predictive_candidate_block
+    assert "Predictions no" in predictive_schedule_block
+    assert "ensemble_live_io_emit(" not in predictive_schedule_block
+    assert "ensemble_follow_predict_chain_count := 0" in predictive_natural_block
+    assert "usesVoiceAGroup" in predictive_natural_block
+    assert "ensemble_follow_last_voice_a_group_time := ensemble_follow_predict_pending.groupTime" in predictive_confirm_block
+    assert 'ensemble_follow_predict_pending := ""' in predictive_confirm_block
+    assert "expectedLiveMs - 24.0" in predictive_accept_block
+    assert "expectedLiveMs + 190.0" in predictive_accept_block
+
+    # These compatibility utilities remain output-free and opt-in only. Even
+    # an explicit future score mode would still require a live acoustic event.
+    assert "predictedScoreTime := wasAligned" in analysis_block
+    assert "ensemble_score_follow_predict_time(item.onsetMs)" in analysis_block
+    assert "group.time - targetScoreTime" in voice_a_reference_block
+    assert "bestGroup.duration" in voice_a_reference_block
+    assert "ensemble_follow_apply_voice_a_hint(" in voice_a_reference_block
+    assert "sameDegree" in voice_a_hint_block
+    assert "modelCandidate && modelAmbiguous && confidence >= 0.66" in voice_a_hint_block
+    assert "ambiguous && (!polyphonic || chordGuideNote >= 0)" in voice_a_hint_block
+    assert "return rawNote" in voice_a_hint_block
+    assert "dueMs" not in voice_a_reference_block
+    assert "ensemble_live_io_emit" not in voice_a_reference_block
+    assert "group.time <= ensemble_follow_last_voice_a_group_time + 26.0" in voice_a_reference_block
+    assert "group.time <= ensemble_follow_last_voice_a_group_time + 26.0" in voice_a_due_block
+    assert "expectedGroupTime := bestGroup.time" in voice_a_due_block
+    assert 'item.scoreProbe := 0' in model_event_block
+    assert 'item.predictiveConfirm := 0' in model_event_block
+    # A successful SendEvent attempt does not establish that the game rendered
+    # audible sound. ML octave notes cannot be vetoed from that history alone.
+    assert "item.octaveEchoRisk := 1" not in model_event_block
+    assert "localEchoAge" not in model_event_block
+    assert "octaveEchoRisk := !modelEvent" in decide_block
+
+    # A per-F4 online learner keeps high-confidence events, dynamic tempo and
+    # transposition-invariant phrase transitions. Top-K preserves alternatives,
+    # while the candidate floor prevents its prior from inventing pitch.
+    assert "class SessionMelodyMemory" in model_runtime
+    assert "_MIN_LEARN_CONFIDENCE = 0.56" in model_runtime
+    assert "self.transitions" in model_runtime
+    assert "self.bpm_confidence" in model_runtime
+    assert "session_prediction.note in fused_scores" in model_runtime
+    assert "candidate_floor = self.threshold * 0.68" in model_runtime
+    assert "class ScoreGuide" in model_runtime
+    assert "guide_probability >= self.threshold * 0.68" in model_runtime
+    assert "strongest_live - guide_probability <= 0.10" in model_runtime
+    assert "attack >= 0.72" in model_runtime
+    assert "source = 3" in model_runtime
+    assert 'fields[2] == "GUIDE"' in model_runtime
+    assert "score_guide_until" in model_runtime
+    assert "len(event[5]) == 1" in model_runtime
+    assert "self.cluster_drop_count += 1" in model_runtime
+    assert "self.rapid_drop_count += 1" in model_runtime
+    assert "rapid_event and chaotic_jump and weak_acoustic_only" in model_runtime
+    assert "confidence < 0.57" in model_runtime
+    assert "self.global_armed" in model_runtime
+    assert '"sessionHoldMs":ensemble_model_session_hold_ms' in model_bridge
+    assert "fields.Length() >= 29" in model_bridge
+    assert "ensemble_model_session_rapid_drops" in model_bridge
+    assert "rapidDrop " in follow
+    assert "fastBypass " in follow
+    assert "modelAcceptable := attack >= 0.50" in model_bridge
+    assert "scoreGuided := decisionSource = 3" in model_bridge
+    assert "ensemble_model_send_guide(nowMs)" in model_bridge
+    send_guide_block = function_block(model_bridge, "ensemble_model_send_guide")
+    assert "guideUsable := ensemble_follow_uses_loaded_score() && ensemble_score_ready" in send_guide_block
+    assert "guideNote := -1" in send_guide_block and "guideConfidence := 0.0" in send_guide_block
+    assert 'ensemble_follow_state = "locked"' in send_guide_block
+    assert 'ensemble_follow_state = "degraded"' in send_guide_block
+    assert "ensemble_follow_confidence >= 0.64" in send_guide_block
+    assert "ensemble_follow_last_observation_score >= 0.60" in send_guide_block
+    assert "nowMs - ensemble_follow_anchor_live_ms <= 1200.0" in send_guide_block
+    assert "ensemble_follow_voice_a_due(" in send_guide_block
+    assert '"|80|"' in send_guide_block
+    assert 'else if(kind = "DROP"' in model_bridge
+    assert 'F4 TRACE gateDrop' in model_bridge
+    assert 'F4 TRACE decoderDrop' in model_bridge
+    assert "return -0.040" in model_runtime
+    assert "reporter.drop(*inference.decoder.last_drop)" in model_runtime
+    assert 'result.reason := "octaveEcho"' in follow
+    assert 'F4 TRACE emit' in follow
+    assert '"SCORE"' in follow
+    assert "if(scoreGuided && ensemble_score_ready && !scorePriorApplied)" in analysis_block
+    assert "if event[8] != 3" in model_runtime
+    assert 'F4 TRACE followDrop' in follow
+    start_block = function_block(ensemble, "ensemble_start")
+    assert "ensemble_score_snapshot_refresh()" not in start_block
+    assert "ensemble_model_start()" in start_block
+    assert "ensemble_model_reset_session_metrics()" in model_bridge
+    assert "ensemble_model_session_summary()" in model_bridge
+    assert "ensemble_follow_jump_recovery_count += 1" in follower
+    assert "ensemble_follow_last_voice_a_group_time := -1.0" in score_observe_block
 
     # Games normally render through the Console role, which can differ from
     # Multimedia on systems with several headsets or virtual audio endpoints.
@@ -1557,10 +2040,12 @@ def test_source_contract(repo: Path) -> None:
         audio_open_block,
         flags=re.DOTALL,
     ), "WASAPI loopback is not using the default Console render endpoint"
-    assert "Console loopback" in start_block
+    assert '" | ONNX loopback | Session reset"' in start_block
+    assert "modelCapture := ensemble_mode" in start_block
+    assert "!modelCapture && !ensemble_audio_open()" in start_block
 
-    # Equal-strength Genshin keys have no velocity accents.  A stable pulse gets
-    # a provisional 4/4 meter instead of staying BEAT_LOCKED forever.
+    # The dormant harmony engine remains covered for rollback/reference, but is
+    # not reachable from the active Piano timer above.
     assert "strengthDeviation < 0.105" in meter_block
     assert '"meter":4' in meter_block
     assert '"confidence":0.54' in meter_block
@@ -1598,9 +2083,8 @@ def test_source_contract(repo: Path) -> None:
         r"(?m)^\s*ensemble_io_last_audio_ms\s*:=", silent_packet_block
     ), "A silent WASAPI packet incorrectly refreshes last-audible time"
 
-    # Focus loss, any unsafe snapshot, and Stop must clear queued/down keys.
-    # One 8 ms WinActive false releases output but cannot destroy the learned
-    # state; a continuous 250 ms loss commits exactly one reset.
+    # Focus loss immediately blocks exact-follow analysis and releases keys; a
+    # sustained 250 ms loss additionally clears captured observations.
     assert 'WinActive("ahk_id " ensemble_game_hwnd)' in schedule_block
     assert schedule_block.count("ensemble_io_clear_output(nowMs)") >= 2
     focus_grace = re.search(
@@ -1611,13 +2095,12 @@ def test_source_contract(repo: Path) -> None:
     )
     assert focus_grace, "focus loss still resets on a single 8 ms false tick"
     assert re.search(
-        re.escape(focus_grace.group(0)) + r".*?ensemble_live_start\(",
+        re.escape(focus_grace.group(0)) + r".*?ensemble_follow_reset_observations\(",
         schedule_block,
         flags=re.DOTALL | re.IGNORECASE,
     ), "the 250 ms focus grace does not guard the live-state reset"
-    assert "if(!snapshot.safety.canEmit)" in schedule_block
-    assert "ensemble_io_pending_plans := Array()" in schedule_block
-    assert "ensemble_live_io_release_all()" in schedule_block
+    assert "ensemble_io_focus_ok := 0" in schedule_block
+    assert "snapshot.safety" not in schedule_block
     assert "ensemble_live_io_release_all()" in clear_block
     assert "ensemble_io_release_queue := Array()" in release_all_block
     assert "ensemble_io_keys_down := {}" in release_all_block
@@ -1626,6 +2109,16 @@ def test_source_contract(repo: Path) -> None:
     # taps.  SendEvent is the proven backend accepted by the target game.
     assert "keys.Length() > 2" in emit_block
     assert 'sendText .= "{" keyName " down}"' in emit_block
+    assert 'sendText .= "{" keyName " up}"' in emit_block
+    assert "ensemble_live_io_cancel_release_key(keyName)" in emit_block
+    assert "ensemble_io_keys_down.Delete(keyName)" in emit_block
+    assert 'replaceMelody := plan.HasKey("replaceMelody")' in emit_block
+    assert "For oldKey, _ in ensemble_io_keys_down" in emit_block
+    assert 'sendText .= "{" oldKey " up}"' in emit_block
+    assert "ensemble_live_io_cancel_release_key(oldKey)" in emit_block
+    assert "ensemble_io_keys_down.Delete(oldKey)" in emit_block
+    assert "queuedKey != keyName" in cancel_release_block
+    assert "ensemble_io_release_queue := keptQueue" in cancel_release_block
     assert emit_block.count("SendEvent, % sendText") == 1
     assert not re.search(r"(?m)^\s*SendInput,", emit_block)
     assert "Sleep" not in emit_block
@@ -1633,10 +2126,17 @@ def test_source_contract(repo: Path) -> None:
     assert release_due_block.count("SendEvent, % sendText") == 1
     assert release_all_block.count("SendEvent, % sendText") == 1
 
-    # Self filtering attenuates only our note bands; analysis keeps listening.
-    assert "ensemble_live_apply_self_mask(energies, nowMs)" in analysis_block
-    assert "energies[A_Index] *= factor" in self_mask_block
-    assert "ensemble_io_self_mask_until" in self_mask_block
+    # The active melody shadow uses exact-output echo protection. The attack gate
+    # still sees every packet so it can re-arm cleanly for the next peer onset.
+    assert "followExact :=" in emit_block
+    assert "followScore :=" in emit_block
+    assert "melodyShadow :=" in emit_block
+    assert "Min(650.0, Max(70.0, durationMs))" in emit_block
+    assert "nowMs + 420.0" in emit_block
+    assert "(followExact || followScore) ? 105.0 : 72.0" in emit_block
+    assert "(followExact || followScore)" in emit_block
+    assert "nowMs + 220.0" in emit_block
+    assert "nowMs >= ensemble_io_self_onset_until_ms" not in audio_packet_block
     for legacy_output in (
         "ensemble_score_follow_",
         "ensemble_piano_grid_tick",
@@ -1647,7 +2147,7 @@ def test_source_contract(repo: Path) -> None:
             f"Piano timer still reaches legacy output: {legacy_output}"
         )
 
-    status_block = function_block(ensemble, "ensemble_live_update_runtime_status")
+    status_block = follow_status_block
     status_globals = [
         line.strip()
         for line in status_block.splitlines()
@@ -1673,14 +2173,38 @@ def test_source_contract(repo: Path) -> None:
     assert '" signalAge "' in status_block
     assert '" lastAudioAge "' in status_block
     assert '" timestampErrors "' in status_block
-    assert "shouldLogDiagnostic" in status_block
     assert "log_write(statusText" in status_block
+    assert '"F4 ML Melody Follow | "' in status_block
+    assert '"ML " Round(ensemble_model_last_inference_us) "us"' in status_block
+    assert '" modelEvents " ensemble_model_event_count' in status_block
+    assert '" | follow " followText' in status_block
+    assert '" | A " voiceAText' in status_block
+    assert '" | voices " ensemble_follow_last_polyphony' in status_block
+    assert 'stateText := "A-SYNCED"' in status_block
+    assert 'stateText := "ALIGNING"' in status_block
+    assert 'stateText := "REACQUIRE"' in status_block
+    assert 'stateText := "DIRECT"' in status_block
+    assert '" legatoProbe " ensemble_follow_gate_probe_count' in status_block
+    assert '" pitchProbe " ensemble_follow_directional_probe_count' in status_block
+    assert '" | predict " predictText' in status_block
+    assert '" | Session "' in status_block
+    assert '" learned " ensemble_model_session_learned_events' in status_block
+    assert '" repeats " ensemble_model_session_repeat_hits' in status_block
+    assert '" clustered " ensemble_model_session_cluster_drops' in status_block
+    assert "scoreGuided := ensemble_follow_uses_loaded_score()" in status_block
+    assert 'predictText := scoreGuided && ensemble_follow_state = "locked" ? "PRIOR" : "OFF"' in status_block
+    assert 'if(!scoreGuided || !ensemble_score_ready)' in status_block
+    assert 'direct live shadow; loaded score ignored' in status_block
+    assert '" echo " ensemble_follow_echo_drop_count' in status_block
+    assert '" gateArmed " ensemble_follow_gate_armed' in status_block
+    assert '" BPM "' in status_block
+    assert "chord" not in status_block.lower()
 
     # Shift+F4 is an isolated output probe: it is unavailable during F9 score,
     # paused score, MIDI preview, or live ensemble, and waits for Shift release
     # before sending the unmodified piano key.
     assert "+F4::ensemble_piano_output_test()" in main
-    playback_guard = "isBtn1Playing || isBtn1Paused || isBtn2Playing"
+    playback_guard = "isBtn1Playing || isBtn1Paused || isBtn2Playing || isBtn2Paused"
     assert playback_guard in output_probe_block
     assert "KeyWait, Shift, T1" in output_probe_block
     assert "ErrorLevel" in output_probe_block
@@ -1731,6 +2255,7 @@ def main() -> int:
     test_existing_bass_and_busy_melody_reduce_density()
     test_state_machine_contract()
     if not args.reference_only:
+        test_timbre_profile_bank(args.repo.resolve())
         test_source_contract(args.repo.resolve())
 
     print("PASS: synthetic unknown songs lock 4/4, 3/4, and compound 6/8")
@@ -1760,8 +2285,9 @@ def main() -> int:
     print("PASS: detected bass and busy melody reduce or suppress accompaniment")
     print("PASS: idle/listening/beat/harmony/joining/recovering state transitions")
     if not args.reference_only:
-        print("PASS: F4 Piano chord path and sparse octave-fallback safety contract")
-        print("PASS: Console loopback, QPC clock, 8 ms timer, and batched Event key I/O")
+        print("PASS: 126 timbre profiles correct legacy octave/harmonic errors")
+        print("PASS: ordinary F4 ignores loaded scores and metadata-only octave echoes; score utilities stay opt-in")
+        print("PASS: Console loopback, QPC clock, 5 ms timer, and batched Event key I/O")
     return 0
 
 

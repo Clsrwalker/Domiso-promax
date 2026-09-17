@@ -12,11 +12,57 @@ FileEncoding, UTF-8
 
 #include meta.ahk
 
+domiso_ui_test := 0
+for _, parameter in A_Args
+{
+    if(parameter="--ui-test")
+        domiso_ui_test := 1
+    if(parameter="--ui-test-no-seed")
+        domiso_ui_test_no_seed := 1
+    if(SubStr(parameter,1,15)="--ui-test-midi=")
+        domiso_ui_test_midi := SubStr(parameter,16)
+    if(SubStr(parameter,1,15)="--ui-test-game=")
+        domiso_ui_test_game := SubStr(parameter,16)
+}
+if(domiso_ui_test)
+{
+    Suspend, On
+    domiso_test_dir := A_Temp "\domiso-ui-test-" DllCall("GetCurrentProcessId")
+    FileCreateDir, %domiso_test_dir%
+    SetWorkingDir, %domiso_test_dir%
+    IniWrite, 1, setting.ini, update, nonAdminMode
+    IniWrite, 0, setting.ini, update, startupMusic
+    IniWrite, 0, setting.ini, update, autoupdate
+    IniWrite, 0, setting.ini, gamehud, enabled
+    if(domiso_ui_test_game="genshin" || domiso_ui_test_game="sky" || domiso_ui_test_game="yihuan")
+        IniWrite, %domiso_ui_test_game%, setting.ini, game, current
+}
+
 ;@Ahk2Exe-IgnoreBegin
 if A_Args.Length() > 0
 {
 	for n, param in A_Args
 	{
+		if(param=="--uac-arguments-self-test") {
+			uacArgumentsOk := domiso_uac_arguments_self_test()
+			FileAppend, % (uacArgumentsOk ? "PASS: " : "FAIL: ")
+				. "UAC argument preservation (no relaunch or elevation)`n", *
+			ExitApp, % uacArgumentsOk ? 0 : 2
+		}
+		if(param=="--ensemble-reference-options-self-test") {
+			referenceOptionsOk := ensemble_model_reference_options_self_test()
+			FileAppend, % (referenceOptionsOk ? "PASS: " : "FAIL: ")
+				. "F4 reference launch options (no audio or key output)`n", *
+			ExitApp, % referenceOptionsOk ? 0 : 2
+		}
+		if(param=="--f4-calibration-self-test") {
+			calibrationOk := f4_calibration_self_test()
+			FileAppend, % (calibrationOk ? "PASS: " : "FAIL: ") "F4 calibration controller (no audio or keys)`n", *
+			ExitApp, % calibrationOk ? 0 : 2
+		}
+		if(param=="--desktop-library-self-test") {
+			ExitApp, % desktop_library_self_test() ? 0 : 2
+		}
 		if(param=="--output-mute-self-test") {
 			output_mute_self_test()
 			ExitApp
@@ -36,15 +82,30 @@ if A_Args.Length() > 0
 		if(param=="--ensemble-live-self-test") {
 			liveTest := ensemble_live_self_test(1)
 			adapterTest := ensemble_piano_adapter_self_test()
-			if(liveTest.ok && adapterTest.ok) {
-				FileAppend, % "PASS: Domiso Live Ensemble AHK runtime self-test (" (liveTest.passed + adapterTest.passed) ")`n", *
+			timbreTest := ensemble_timbre_self_test()
+			followTest := ensemble_follow_self_test()
+			scoreSyncTest := ensemble_score_sync_self_test()
+			if(liveTest.ok && adapterTest.ok && timbreTest.ok && followTest.ok && scoreSyncTest.ok) {
+				FileAppend, % "PASS: Domiso Live Ensemble AHK runtime self-test (" (liveTest.passed + adapterTest.passed + timbreTest.passed + followTest.passed + scoreSyncTest.passed) ")`n", *
 				ExitApp, 0
 			}
 			For _, failure in liveTest.failures
 				FileAppend, % "FAIL: " failure.name (failure.detail!="" ? " | " failure.detail : "") "`n", *
 			For _, failure in adapterTest.failures
 				FileAppend, % "FAIL: " failure.name (failure.detail!="" ? " | " failure.detail : "") "`n", *
+			For _, failure in timbreTest.failures
+				FileAppend, % "FAIL: " failure.name (failure.detail!="" ? " | " failure.detail : "") "`n", *
+			For _, failure in followTest.failures
+				FileAppend, % "FAIL: " failure.name (failure.detail!="" ? " | " failure.detail : "") "`n", *
+			For _, failure in scoreSyncTest.failures
+				FileAppend, % "FAIL: " failure.name (failure.detail!="" ? " | " failure.detail : "") "`n", *
 			ExitApp, 2
+		}
+		if(param=="--ensemble-model-self-test") {
+			modelTest := ensemble_model_bridge_self_test()
+			FileAppend, % (modelTest.ok ? "PASS: " : "FAIL: ")
+				. "Domiso ML follower bridge | " modelTest.detail "`n", *
+			ExitApp, % modelTest.ok ? 0 : 2
 		}
 		RegExMatch(param, "--out=(\w+)", outName)
 		if(outName1=="version") {
@@ -59,8 +120,8 @@ if A_Args.Length() > 0
 
 ;@Ahk2Exe-SetCompanyName HelloWorks
 ;@Ahk2Exe-SetName Domiso Live Ensemble
-;@Ahk2Exe-SetDescription Domiso unknown-song live ensemble
-;@Ahk2Exe-SetVersion 4.0.7.0
+;@Ahk2Exe-SetDescription Domiso MIDI and score player with game HUD and live melody follower
+;@Ahk2Exe-SetVersion 4.6.6.0
 ;@Ahk2Exe-SetMainIcon domiso_game_music.ico
 ;@Ahk2Exe-ExeName Domiso
 
@@ -70,6 +131,7 @@ if(!nonAdmin){
 }
 ;@Ahk2Exe-IgnoreBegin
 	gDebug:=1
+	if(!domiso_ui_test)
 	MsgBox, 0x41030,ATTENTION,You are running DEBUG version!!!`n注意，正在运行的是测试版本。
 ;@Ahk2Exe-IgnoreEnd
 if(betaBuild=1) {
@@ -98,6 +160,7 @@ plain_content:=""
 
 isBtn1Playing:=0
 isBtn2Playing:=0
+isBtn2Paused:=0
 isBtn1Paused:=0
 score_output_muted:=0
 score_output_suppressed_until_ms:=0
@@ -215,9 +278,18 @@ game_profile_init()
 #Include EnsembleScore.ahk
 #Include EnsembleFollower.ahk
 #Include EnsembleLive.ahk
+#Include EnsembleTimbreProfiles.ahk
+#Include EnsembleTimbre.ahk
+#Include EnsembleModel.ahk
+#Include F4Calibration.ahk
+#Include F4Memory.ahk
+#Include EnsembleFollow.ahk
 #Include Ensemble.ahk
 ensemble_init()
+f4_calibration_init()
+f4_memory_init()
 txt_list_load_settings()
+midi_direct_init()
 
 #Include gui.ahk
 Gosub resolve
@@ -225,12 +297,54 @@ Gosub resolve
 ; the completed main window once initialization and score resolution finish so
 ; a fresh compiled launch cannot remain tray-only or untargetable.
 main_show()
+game_hud_init(A_WorkingDir "\setting.ini", !domiso_ui_test)
+if(domiso_ui_test)
+{
+    midi_direct_cache_dir := domiso_test_dir "\midi-cache"
+    FileCreateDir, %midi_direct_cache_dir%
+    uiTestTimeout := domiso_ui_test_midi!="" ? -45000 : -300000
+    SetTimer, domiso_ui_test_expire, %uiTestTimeout%
+    if(!domiso_ui_test_no_seed && IsFunc("desktop_ui_self_test"))
+        Func("desktop_ui_self_test").Call()
+    if(domiso_ui_test_midi!="")
+    {
+        score_load_file(domiso_ui_test_midi)
+        SetTimer, domiso_ui_test_midi_check, 200
+    }
+}
 if(midi_device && startup_music){
 	Notes.Start()
 }
 Return
 
 #Include MidiConvert.ahk
+#Include MidiDirect.ahk
+#Include GameHud.ahk
+#Include WebUI.ahk
+#Include HumanPerformance.ahk
+#Include HumanPlayback.ahk
+
+domiso_ui_test_expire:
+if(domiso_ui_test_midi!="")
+{
+    FileAppend, FAIL: MIDI preparation timeout`n, %domiso_test_dir%\ui-midi-check.txt, UTF-8
+    ExitApp, 2
+}
+ExitApp
+Return
+
+domiso_ui_test_midi_check:
+if(midi_direct_status="ready" || midi_direct_status="failed" || midi_direct_status="cancelled")
+{
+    uiMidiPassed := midi_direct_status="ready" && sheet_mode="midi" && midi_direct_notes.Length()>0
+        && genshin_play_array.Length()>0 && !isBtn1Playing && !isBtn2Playing
+        && game_hud.config=domiso_test_dir "\setting.ini" && !game_hud.enabled
+    FileAppend, % (uiMidiPassed ? "PASS" : "FAIL") ": compiled/source MIDI import without autoplay`nstatus=" midi_direct_status
+        . "`nrecipe=" midi_direct_current_recipe "`nnotes=" midi_direct_notes.Length() "`nevents=" genshin_play_array.Length()
+        . "`ndetail=" midi_direct_detail "`n", %domiso_test_dir%\ui-midi-check.txt, UTF-8
+    ExitApp, % uiMidiPassed ? 0 : 2
+}
+Return
 
 titleMove:
 PostMessage 0xA1, 2
@@ -422,6 +536,7 @@ voice_commit_pending()
 		return 0
 	voice_active_mode := voice_pending_mode
 	voice_pending_mode := ""
+	human_play_voice_changed()
 	voice_switch_update_button()
 	statubar_txt("Voice: " voice_mode_name(voice_active_mode)
 		. " | Shift+F6 target")
@@ -448,11 +563,6 @@ voice_request_mode(mode, source := "")
 			. " | this TXT has no matching Voice label")
 		return 0
 	}
-	if(mode != "full" && struggle_enabled)
-	{
-		statubar_txt("Turn Human Play OFF before filtered Voice playback")
-		return 0
-	}
 	if(isBtn1Playing)
 	{
 		voice_pending_mode := mode
@@ -460,6 +570,7 @@ voice_request_mode(mode, source := "")
 			. voice_mode_name(mode) " | next onset")
 	} else {
 		voice_active_mode := mode
+		human_play_voice_changed()
 		voice_pending_mode := ""
 		statubar_txt("Voice: " voice_mode_name(mode) " | F6 toggle")
 	}
@@ -728,7 +839,10 @@ human_play_self_test()
 	}
 	human_play_test_force := 0
 
-	FileAppend, % "PASS: Domiso Human Play AHK runtime self-test`n", *
+	modelTest := human_model_self_test()
+	if(!modelTest.ok)
+		human_play_self_test_fail("performance model: " modelTest.failures[1])
+	FileAppend, % "PASS: Domiso Human Play AHK runtime self-test + " modelTest.checks " model checks`n", *
 	ExitApp, 0
 }
 
@@ -836,20 +950,29 @@ txt_list_self_test_fail(detail)
 }
 ;@Ahk2Exe-IgnoreEnd
 
-analyseNotes(Notes)
+analyseNotes(Notes, preparedCounts := "")
 {
 	global genshin_note_map, genshin_play_report, yihuan_play_speed_percent, yihuan_play_hold_min_ms, current_game_name
 	global voice_marker_present, voice_count_a, voice_count_b, voice_count_c, voice_active_mode
+	global domiso_score_diagnostics
 	notesCount:=0
 	genshinNotesCount:=0
-	For Key, Array in Notes.Timeline
+	if(IsObject(preparedCounts))
 	{
-		For k, v in Array
+		notesCount := preparedCounts.notes
+		genshinNotesCount := preparedCounts.playable
+	}
+	else
+	{
+		For Key, Array in Notes.Timeline
 		{
-			if(v.Type=="NoteOn") {
-				notesCount+=1
-				if(genshin_note_map.HasKey(v.Index)){
-					genshinNotesCount+=1
+			For k, v in Array
+			{
+				if(v.Type=="NoteOn") {
+					notesCount+=1
+					if(genshin_note_map.HasKey(v.Index)){
+						genshinNotesCount+=1
+					}
 				}
 			}
 		}
@@ -873,7 +996,15 @@ analyseNotes(Notes)
 		if(voice_active_mode != "full")
 			statusTxt .= " | " voice_mode_name(voice_active_mode)
 	}
-	statubar_txt(statusTxt)
+	domiso_score_diagnostics := statusTxt
+	if(IsFunc("log_write"))
+		Func("log_write").Call(statusTxt, 1)
+	if(!notesCount)
+		statubar_txt("使用 File 打开一首曲目。")
+	else if(!genshinNotesCount)
+		statubar_txt("当前游戏没有可弹音符，请检查游戏和乐谱。")
+	else
+		statubar_txt(genshinNotesCount=notesCount ? "已就绪 · " notesCount " 个音符" : "已就绪 · 当前游戏可弹 " genshinNotesCount " / " notesCount " 个音符")
 }
 
 score_speed_format(value)
@@ -960,7 +1091,7 @@ live_clock_tick(nowMs := "")
 	}
 	if(struggle_pause_until_ms > nowMs) {
 		live_last_tick_ms := nowMs
-		return playback_clamp_ms(live_playhead_ms)
+		return Max(0,live_playhead_ms)
 	}
 	if(struggle_pause_until_ms > 0) {
 		struggle_pause_until_ms := 0
@@ -970,7 +1101,7 @@ live_clock_tick(nowMs := "")
 	}
 	dtMs := nowMs - live_last_tick_ms
 	if(dtMs <= 0) {
-		return playback_clamp_ms(live_playhead_ms)
+		return Max(0,live_playhead_ms)
 	}
 	smoothTau := Max(1, live_speed_smoothing_ms)
 	alpha := 1 - Exp(-dtMs / smoothTau)
@@ -1000,13 +1131,14 @@ live_clock_tick(nowMs := "")
 	if(rate < 0.1) {
 		rate := 0.1
 	}
+	rate *= human_play_clock_ratio(dtMs)
 	live_playhead_ms += dtMs * rate
 	live_last_tick_ms := nowMs
 	if(live_control_status_until_ms > nowMs && nowMs - live_control_status_last_ms >= 200) {
 		live_control_status_last_ms := nowMs
 		live_control_status(live_control_status_kind, 0)
 	}
-	return playback_clamp_ms(live_playhead_ms)
+	return Max(0,live_playhead_ms)
 }
 
 live_speed_adjust(direction)
@@ -1262,11 +1394,11 @@ playback_update_labels(currentMs := "", forceSlider := 0)
 	}
 	currentMs := playback_clamp_ms(currentMs)
 	playback_seek_ms := currentMs
-	GuiControl,, playback_elapsed_label, % playback_format_ms(currentMs)
-	GuiControl,, playback_total_label, % playback_format_ms(playback_total_ms)
+	GuiControl, main:, playback_elapsed_label, % playback_format_ms(currentMs)
+	GuiControl, main:, playback_total_label, % playback_format_ms(playback_total_ms)
 	if(forceSlider || !playback_slider_dragging) {
 		playback_slider_internal := 1
-		GuiControl,, playback_slider, % playback_ms_to_slider(currentMs)
+		GuiControl, main:, playback_slider, % playback_ms_to_slider(currentMs)
 		playback_slider_internal := 0
 	}
 }
@@ -1301,7 +1433,7 @@ playback_stop_progress()
 playback_apply_seek(targetMs)
 {
 	global isBtn1Playing, isBtn1Paused, isBtn2Playing, playback_pending_seek_ms
-	global genshin_pause_offset, genshin_resume_array, Notes
+	global genshin_pause_offset, genshin_resume_array, genshin_pressed_p, Notes
 	targetMs := playback_clamp_ms(targetMs)
 	playback_pending_seek_ms := targetMs
 	if(isBtn1Playing) {
@@ -1311,7 +1443,9 @@ playback_apply_seek(targetMs)
 	}
 	if(isBtn1Paused) {
 		genshin_pause_offset := targetMs
-		genshin_resume_array := Array()
+		chord_humanize_clear_pending(1)
+		struggle_reset_runtime(1)
+		genshin_pressed_p := genshin_build_resume_from_offset(targetMs)
 		playback_update_labels(targetMs, 1)
 		return
 	}
@@ -1414,7 +1548,7 @@ play_release_lead_ms(noteTime)
 
 optimize_genshin_play_array(ByRef array)
 {
-	global yihuan_play_time_scale
+	global yihuan_play_time_scale, sheet_mode
 	out := Array()
 	lastByKey := {}
 	merged := 0
@@ -1435,7 +1569,7 @@ optimize_genshin_play_array(ByRef array)
 			prevIndex := lastByKey[note]
 			prev := out[prevIndex]
 			gap := delay - prev.delay
-			if(gap >= 0 && gap < sameKeyGapMs)
+			if(gap >= 0 && gap < sameKeyGapMs && (sheet_mode!="midi" || voice_event_mask(prev)=voiceMask))
 			{
 				prevEnd := prev.delay + prev.time
 				currEnd := delay + time
@@ -1498,6 +1632,7 @@ struggle_reset_runtime(clearLead := 1)
 	struggle_previous_group_end_ms := -999999
 	struggle_last_scheduled_onset := -999999
 	human_play_clear_pending(0)
+	human_play_runtime_reset()
 	if(clearLead)
 		struggle_last_lead_pitch := ""
 }
@@ -1545,13 +1680,6 @@ struggle_toggle(source := "")
 	global struggle_enabled, struggle_pause_until_ms, struggle_replay_active
 	global struggle_handled_index, isBtn1Playing
 	global voice_active_mode, voice_pending_mode
-	if(!struggle_enabled
-	&& (voice_active_mode != "full"
-	|| (voice_pending_mode != "" && voice_pending_mode != "full")))
-	{
-		statubar_txt("Return Voice to FULL before enabling Human Play")
-		return
-	}
 	struggle_enabled := !struggle_enabled
 	if(struggle_enabled)
 	{
@@ -1569,6 +1697,7 @@ struggle_toggle(source := "")
 		struggle_replay_active := 0
 		struggle_handled_index := 0
 		human_play_clear_pending(1)
+		human_play_runtime_reset()
 		message := "Human Play OFF | normal playback continues"
 	}
 	struggle_update_button()
@@ -1586,6 +1715,8 @@ struggle_group_metrics(startIndex, count, nextDelay := 0)
 	Loop, %count%
 	{
 		elem := genshin_play_array[startIndex + A_Index - 1]
+		if(!voice_event_allowed(elem))
+			continue
 		group.Push(elem)
 		pitch := elem.HasKey("pitch") ? elem.pitch + 0 : 0
 		if(pitch < lowest)
@@ -1596,6 +1727,7 @@ struggle_group_metrics(startIndex, count, nextDelay := 0)
 		if(elemEnd > groupEnd)
 			groupEnd := elemEnd
 	}
+	count := group.Length()
 	baseDelay := genshin_play_array[startIndex].delay
 	beatMs := live_current_beat_ms(baseDelay)
 	leap := struggle_last_lead_pitch = "" ? 0 : Abs(highest - struggle_last_lead_pitch)
@@ -1617,7 +1749,9 @@ struggle_group_metrics(startIndex, count, nextDelay := 0)
 	restAfter := nextDelay > 0 ? Max(0, nextDelay - groupEnd) : 0
 	return {"group":group, "baseDelay":baseDelay, "beatMs":beatMs, "lead":highest
 		, "leap":leap, "span":span, "score":score, "twoHand":hands.twoHand
-		, "groupEnd":groupEnd, "restBefore":restBefore, "restAfter":restAfter}
+		, "groupEnd":groupEnd, "restBefore":restBefore, "restAfter":restAfter
+		, "count":count, "sourceIndex":startIndex, "sourceCount":chord_humanize_group_count(startIndex)
+		, "nextDelay":nextDelay, "hands":hands, "voiceMask":human_play_group_mask(group)}
 }
 
 struggle_group_contains_note(startIndex, count, note)
@@ -1682,7 +1816,8 @@ struggle_play_wrong_note(startIndex, count, metrics)
 		wrongNote := preferredDirection < 0 ? upperNote : lowerNote
 	if(wrongNote = "" || !chord_humanize_target_active())
 		return 0
-	score_output_tap_fast(wrongNote)
+	human_play_queue_generated(human_play_lead_event(metrics), wrongNote
+		, wrongNote=lowerNote ? lowerPitch : upperPitch, metrics.baseDelay, 65, "wrong")
 	return 1
 }
 
@@ -1711,7 +1846,7 @@ struggle_find_phrase_anchor(failureMs, beatMs)
 	global genshin_play_array
 	searchStart := Max(0, failureMs - beatMs * 6)
 	latestAllowed := failureMs - beatMs * 0.85
-	bestMs := 0
+	bestMs := -1
 	previousEnd := 0
 	index := 1
 	while(index <= genshin_play_array.Length())
@@ -1723,43 +1858,43 @@ struggle_find_phrase_anchor(failureMs, beatMs)
 			continue
 		}
 		baseDelay := genshin_play_array[index].delay
-		groupEnd := baseDelay
+		groupEnd := baseDelay, selectedCount := 0
 		Loop, %count%
 		{
 			elem := genshin_play_array[index + A_Index - 1]
+			if(!voice_event_allowed(elem))
+				continue
+			selectedCount += 1
 			elemEnd := elem.delay + elem.time - play_release_lead_ms(elem.time)
 			if(elemEnd > groupEnd)
 				groupEnd := elemEnd
 		}
 		restBefore := Max(0, baseDelay - previousEnd)
-		if(baseDelay >= searchStart && baseDelay <= latestAllowed
+		if(selectedCount && baseDelay >= searchStart && baseDelay <= latestAllowed
 		&& restBefore >= beatMs * 0.32)
 			bestMs := baseDelay
 		if(baseDelay > latestAllowed)
 			break
-		previousEnd := Max(previousEnd, groupEnd)
+		if(selectedCount)
+			previousEnd := Max(previousEnd, groupEnd)
 		index += count
 	}
 	return bestMs
 }
 
-struggle_begin_replay(failureMs, beatMs)
+struggle_begin_replay(failureMs, beatMs, requestedTarget := "")
 {
 	global genshin_pressed_p, genshin_resume_array, live_playhead_ms, live_last_tick_ms
 	global playback_seek_ms, playback_pending_seek_ms, startTime
 	global struggle_replay_active, struggle_replay_start_ms, struggle_replay_end_ms
 	global struggle_replay_pass, struggle_replay_max_passes, struggle_handled_index
+	global struggle_last_scheduled_onset,struggle_previous_group_delay,struggle_previous_group_end_ms,struggle_last_lead_pitch
 	if(failureMs < beatMs * 1.25)
 		return 0
-	targetMs := struggle_find_phrase_anchor(failureMs, beatMs)
-	if(targetMs <= 0)
-	{
-		Random, rewindRatio, 200, 340
-		targetMs := Max(0, Round(failureMs - beatMs * rewindRatio / 100.0))
-	}
-	targetIndex := struggle_find_event_index(targetMs)
-	if(targetIndex >= genshin_pressed_p)
+	target := human_play_replay_target(failureMs,beatMs,requestedTarget)
+	if(!IsObject(target))
 		return 0
+	targetMs := target.delay, targetIndex := target.index
 	if(!struggle_replay_active)
 	{
 		struggle_replay_pass := 1
@@ -1772,6 +1907,9 @@ struggle_begin_replay(failureMs, beatMs)
 	struggle_replay_active := 1
 	struggle_replay_start_ms := targetMs
 	struggle_handled_index := 0
+	struggle_last_scheduled_onset := -999999
+	struggle_previous_group_delay := -999999, struggle_previous_group_end_ms := -999999
+	struggle_last_lead_pitch := ""
 	genshin_release_all_notes()
 	chord_humanize_clear_pending()
 	human_play_clear_pending(0)
@@ -1805,7 +1943,7 @@ human_play_fake_start(startIndex, count, metrics)
 	}
 	if(leadNote = "" || !chord_humanize_target_active())
 		return 0
-	score_output_tap_fast(leadNote)
+	human_play_queue_generated(human_play_lead_event(metrics), leadNote, metrics.lead, metrics.baseDelay, 65, "falseStart")
 	Random, pauseRatio, 32, 62
 	pauseMs := struggle_clamp(metrics.beatMs * pauseRatio / 100.0, 170, 420)
 	struggle_handled_index := startIndex
@@ -1819,6 +1957,7 @@ human_play_fake_start(startIndex, count, metrics)
 struggle_schedule_chord(startIndex, count, nextDelay, metrics)
 {
 	global genshin_play_array
+	count := metrics.group.Length()
 	if(count < 2)
 		return 0
 	group := chord_humanize_sort_by_pitch(metrics.group)
@@ -1857,6 +1996,7 @@ struggle_schedule_chord(startIndex, count, nextDelay, metrics)
 human_play_pending_push(elem)
 {
 	global human_play_pending_array
+	elem := human_play_shape_event(elem)
 	insertIndex := human_play_pending_array.Length() + 1
 	Loop, % human_play_pending_array.Length()
 	{
@@ -1888,7 +2028,9 @@ human_play_clear_pending(keepOriginal := 0)
 
 human_play_play_pending(deltaMs)
 {
-	global human_play_pending_array
+	global human_play_pending_array,struggle_pause_until_ms
+	if(struggle_pause_until_ms>genshin_now_ms())
+		return
 	while(human_play_pending_array.Length() > 0
 	&& deltaMs >= human_play_pending_array[1].delay)
 	{
@@ -1918,7 +2060,7 @@ human_play_make_event(elem, scheduledDelay, durationScale, kind, isOriginal := 1
 human_play_schedule_group(startIndex, count, offsetMs := 0
 	, kind := "timing", durationScale := 1.0, mode := "all", catchUpMs := 0)
 {
-	global genshin_play_array, struggle_last_scheduled_onset
+	global genshin_play_array, struggle_last_scheduled_onset, chord_humanize_enabled
 	if(count < 1)
 		return 0
 	baseDelay := genshin_play_array[startIndex].delay
@@ -1928,8 +2070,9 @@ human_play_schedule_group(startIndex, count, offsetMs := 0
 		scheduledDelay := struggle_last_scheduled_onset + 30
 
 	group := Array()
-	Loop, %count%
-		group.Push(genshin_play_array[startIndex + A_Index - 1])
+	group := human_play_selected_group(startIndex, count)
+	if(!group.Length())
+		return 0
 	sorted := chord_humanize_sort_by_pitch(group)
 	highestPitch := sorted[sorted.Length()].pitch
 	omitNote := ""
@@ -1939,14 +2082,15 @@ human_play_schedule_group(startIndex, count, offsetMs := 0
 		omitNote := sorted[omitIndex].note
 	}
 
+	chordOffsets := human_play_chord_offsets(group, kind, baseDelay)
 	playedCount := 0
-	For _, elem in group
+	For groupIndex, elem in group
 	{
 		if(mode = "melody" && elem.pitch != highestPitch)
 			continue
 		if(omitNote != "" && elem.note = omitNote)
 			continue
-		played := human_play_make_event(elem, scheduledDelay, durationScale, kind, 1)
+		played := human_play_make_event(elem, scheduledDelay+chordOffsets[groupIndex], durationScale, kind, 1)
 		human_play_pending_push(played)
 		playedCount += 1
 	}
@@ -2101,20 +2245,8 @@ human_play_diatonic_pitches()
 
 human_play_next_group_lead(startIndex)
 {
-	global genshin_play_array
-	if(startIndex > genshin_play_array.Length())
-		return ""
-	count := chord_humanize_group_count(startIndex)
-	if(count < 1)
-		return ""
-	highest := -9999
-	Loop, %count%
-	{
-		elem := genshin_play_array[startIndex + A_Index - 1]
-		if(elem.pitch > highest)
-			highest := elem.pitch
-	}
-	return highest > -9999 ? highest : ""
+	future := human_play_next_selected(startIndex)
+	return IsObject(future) ? future.lead : ""
 }
 
 human_play_schedule_scale_fill(startIndex, count, nextDelay, metrics)
@@ -2198,7 +2330,7 @@ human_play_schedule_scale_fill(startIndex, count, nextDelay, metrics)
 			continue
 		duration := struggle_clamp(actualStep * 0.62, 45, 105)
 		elem := {"delay":Round(onset), "time":Round(duration)
-			, "note":genshin_note_map[pitch], "pitch":pitch, "voiceMask":8}
+			, "note":genshin_note_map[pitch], "pitch":pitch, "voiceMask":human_play_lead_mask(metrics)}
 		played := human_play_make_event(elem, onset, 1.0, "scaleRun", 0)
 		human_play_pending_push(played)
 		onset += actualStep
@@ -2264,7 +2396,7 @@ human_play_schedule_neighbor_fill(startIndex, count, nextDelay, metrics)
 			continue
 		duration := struggle_clamp(stepMs * 0.58, 42, 80)
 		elem := {"delay":Round(onset), "time":Round(duration)
-			, "note":genshin_note_map[pitch], "pitch":pitch, "voiceMask":8}
+			, "note":genshin_note_map[pitch], "pitch":pitch, "voiceMask":human_play_lead_mask(metrics)}
 		human_play_pending_push(human_play_make_event(elem, onset, 1.0
 			, "neighborTurn", 0))
 		onset += stepMs
@@ -2345,137 +2477,10 @@ human_play_apply_mild(startIndex, count, nextDelay, metrics)
 
 struggle_prepare_group(startIndex, count, nextDelay := 0)
 {
-	global struggle_enabled, struggle_next_event_ms, struggle_handled_index
-	global struggle_last_event_delay, struggle_replay_active, struggle_replay_end_ms
-	global struggle_replay_pass, struggle_replay_max_passes
-	global struggle_simplify_until_ms, struggle_stumble_step
-	global struggle_last_action
+	global struggle_enabled
 	if(!struggle_enabled)
 		return 0
-	metrics := struggle_group_metrics(startIndex, count, nextDelay)
-	baseDelay := metrics.baseDelay
-	beatMs := metrics.beatMs
-	if(struggle_replay_active)
-	{
-		if(baseDelay >= struggle_replay_end_ms)
-		{
-			if(struggle_replay_pass < struggle_replay_max_passes)
-			{
-				if(struggle_begin_replay(struggle_replay_end_ms, beatMs))
-				{
-					statubar_txt("Human Play: repeating the difficult phrase")
-					return 1
-				}
-			}
-			struggle_replay_active := 0
-			struggle_handled_index := startIndex
-			struggle_arm(baseDelay)
-			struggle_set_state("recovery", 3)
-			struggle_simplify_until_ms := baseDelay + beatMs * 1.5
-			statubar_txt("Human Play: phrase recovered | simplifying briefly")
-		}
-		return 0
-	}
-	if(struggle_handled_index = startIndex)
-	{
-		struggle_handled_index := 0
-		return 0
-	}
-
-	if(struggle_simplify_until_ms > baseDelay && count >= 2)
-	{
-		if(human_play_schedule_group(startIndex, count, 0, "simplify"
-			, 0.96, "melody"))
-			return 2
-	}
-	if(struggle_simplify_until_ms > 0 && baseDelay >= struggle_simplify_until_ms)
-	{
-		struggle_simplify_until_ms := 0
-		struggle_set_state("steady", 4)
-		statubar_txt("Human Play: full texture restored")
-	}
-
-	if(struggle_stumble_step > 0)
-	{
-		stumbleAction := human_play_apply_stumble(startIndex, count
-			, nextDelay, metrics)
-		if(stumbleAction)
-			return stumbleAction
-	}
-	catchupAction := human_play_apply_catchup(startIndex, count
-		, nextDelay, metrics)
-	if(catchupAction)
-		return catchupAction
-
-	if(!human_play_schedule_scale_fill(startIndex, count, nextDelay, metrics))
-		human_play_schedule_neighbor_fill(startIndex, count, nextDelay, metrics)
-	mildAction := human_play_apply_mild(startIndex, count, nextDelay, metrics)
-	if(mildAction)
-		return mildAction
-
-	if(baseDelay < struggle_next_event_ms)
-		return 0
-	if(metrics.score < 15 && baseDelay < struggle_next_event_ms + beatMs * 3)
-		return 0
-
-	Random, actionRoll, 1, 100
-	struggle_last_event_delay := baseDelay
-	struggle_arm(baseDelay)
-	if(actionRoll <= 12 && metrics.restBefore >= beatMs * 0.38)
-	{
-		if(human_play_fake_start(startIndex, count, metrics))
-			return 1
-	}
-	if(actionRoll <= 24 && baseDelay >= beatMs * 1.25)
-	{
-		wrongPlayed := struggle_play_wrong_note(startIndex, count, metrics)
-		if(struggle_begin_replay(baseDelay, beatMs))
-		{
-			struggle_last_action := "phraseReplay"
-			struggle_set_state("mistake", -14)
-			statubar_txt("Human Play: wrong note | retrying recent phrase")
-			return 1
-		}
-	}
-	if(actionRoll <= 50)
-	{
-		if(wrongPlayed || struggle_play_wrong_note(startIndex, count, metrics))
-		{
-			pauseMs := beatMs * (0.16 + metrics.score / 700.0)
-			Random, correctionRatio, 85, 125
-			pauseMs := struggle_clamp(pauseMs * correctionRatio / 100.0, 90, 280)
-			struggle_handled_index := startIndex
-			struggle_hold(pauseMs, pauseMs >= 150)
-			struggle_last_action := "wrongCorrection"
-			struggle_set_state("mistake", -9)
-			struggle_simplify_until_ms := baseDelay + beatMs * 1.25
-			statubar_txt("Human Play: wrong note | correcting, then simplifying")
-			return 1
-		}
-	}
-	if(actionRoll <= 72 && count >= 2)
-	{
-		if(struggle_schedule_chord(startIndex, count, nextDelay, metrics))
-		{
-			struggle_last_action := "lateChord"
-			struggle_set_state("nervous", -4)
-			statubar_txt("Human Play: chord assembled late")
-			return 2
-		}
-	}
-	pauseMs := beatMs * (0.10 + metrics.score / 500.0)
-	Random, hesitationRatio, 82, 128
-	pauseMs := pauseMs * hesitationRatio / 100.0
-	Random, severeRoll, 1, 100
-	if(severeRoll <= 14 && metrics.score >= 35)
-		pauseMs += beatMs * 0.32
-	pauseMs := struggle_clamp(pauseMs, 55, 450)
-	struggle_handled_index := startIndex
-	struggle_hold(pauseMs, pauseMs >= 170)
-	struggle_last_action := "hesitation"
-	struggle_set_state("nervous", -3)
-	statubar_txt("Human Play: hesitating " Round(pauseMs) "ms")
-	return 1
+	return human_play_perform_group(startIndex, count, nextDelay)
 }
 
 struggle_record_group(startIndex, count)
@@ -2488,6 +2493,8 @@ struggle_record_group(startIndex, count)
 	Loop, %count%
 	{
 		elem := genshin_play_array[startIndex + A_Index - 1]
+		if(!voice_event_allowed(elem))
+			continue
 		pitch := elem.HasKey("pitch") ? elem.pitch + 0 : 0
 		if(pitch > highest)
 			highest := pitch
@@ -2495,6 +2502,8 @@ struggle_record_group(startIndex, count)
 		if(elemEnd > groupEnd)
 			groupEnd := elemEnd
 	}
+	if(highest = -9999)
+		return
 	if(highest > -9999)
 		struggle_last_lead_pitch := highest
 	baseDelay := genshin_play_array[startIndex].delay
@@ -3210,32 +3219,44 @@ score_output_tap_fast(note)
 note_release(elem)
 {
 	global sendHistory, deltaMS, genshin_pressed_array, gDebug
-	note := elem.note
+	if(!IsObject(elem))
+		return 0
+	physicalKey := game_note_physical_key(elem.note)
 	newArray := Array()
-	fastRelease := elem.HasKey("humanized") ? 1 : 0
-	Loop, % genshin_pressed_array.Length()
+	released := 0, stillHeld := 0
+	for _, owner in genshin_pressed_array
 	{
-		if genshin_pressed_array[A_Index].note != note {
-			newArray.Push(genshin_pressed_array[A_Index])
-		} else if(genshin_pressed_array[A_Index].HasKey("humanized")) {
-			fastRelease := 1
-		}
-	}
-	if genshin_pressed_array.Length() != newArray.Length() {
-		send_key := game_note_send_text(note, "up")
-		genshin_pressed_array := newArray
-		if(gDebug) {
-			sendHistory.=Round(deltaMS) "ms " send_key "`n"
-		}
-		if(fastRelease)
-			game_note_send_fast(note, "up")
+		; A future attack is not an owner yet. Pre-attack cleanup must not
+		; release an older overlapping note merely because its key matches.
+		matches := owner=elem || (owner.HasKey("holdOwner") && elem.HasKey("holdOwner")
+			&& owner.holdOwner=elem.holdOwner)
+		if(matches)
+			released := 1
 		else
-			game_note_send(note, "up")
+		{
+			newArray.Push(owner)
+			if(game_note_physical_key(owner.note)=physicalKey)
+				stillHeld := 1
+		}
 	}
+	if(!released)
+		return 0
+	genshin_pressed_array := newArray
+	if(stillHeld)
+		return 1
+	send_key := game_note_send_text(elem.note, "up")
+	if(gDebug)
+		sendHistory.=Round(deltaMS) "ms " send_key "`n"
+	if(elem.HasKey("humanized"))
+		game_note_send_fast(elem.note, "up")
+	else
+		game_note_send(elem.note, "up")
+	return 1
 }
 note_play(elem)
 {
 	global sendHistory, deltaMS, genshin_pressed_array, gDebug
+	static holdSequence := 0
 	if(!voice_event_allowed(elem))
 		return 0
 	if(!score_output_allowed())
@@ -3245,14 +3266,28 @@ note_play(elem)
 	}
 	send_key:=""
 	holdMinMs := play_hold_min_ms()
-	if (elem.HasKey("humanized") || elem.HasKey("resume") || elem.time >= holdMinMs)
+	physicalKey := game_note_physical_key(elem.note)
+	alreadyHeld := 0, lastAttack := -1
+	for _, owner in genshin_pressed_array
+		if(game_note_physical_key(owner.note)=physicalKey)
+			alreadyHeld := 1, lastAttack := Max(lastAttack, owner.delay)
+	if (alreadyHeld || elem.HasKey("humanized") || elem.HasKey("resume") || elem.time >= holdMinMs)
 	{
 		send_key:=game_note_send_text(elem.note, "down")
-		if(elem.HasKey("humanized"))
-			game_note_send_fast(elem.note, "down")
-		else
-			game_note_send(elem.note, "down")
-		genshin_pressed_array.Push(elem)
+		; Rearticulate a later attack while keeping the older logical owners.
+		; Same-onset duplicate voices share one physical attack.
+		if(!alreadyHeld || elem.delay > lastAttack)
+		{
+			if(alreadyHeld)
+				game_note_send_fast(elem.note, "up")
+			if(elem.HasKey("humanized") || alreadyHeld)
+				game_note_send_fast(elem.note, "down")
+			else
+				game_note_send(elem.note, "down")
+		}
+		held := elem.Clone()
+		held.holdOwner := ++holdSequence
+		genshin_pressed_array.Push(held)
 	} else {
 		send_key:=game_note_send_text(elem.note, "tap")
 		game_note_send(elem.note, "tap")
@@ -3261,6 +3296,13 @@ note_play(elem)
 		sendHistory.=Round(deltaMS) "ms " send_key " " elem.time "ms`n"
 	}
 	return 1
+}
+
+game_note_physical_key(note)
+{
+	game_note_parts(note, modifier, keyName)
+	StringLower, keyName, keyName
+	return keyName
 }
 
 game_note_parts(note, ByRef modKey, ByRef keyName)
@@ -3322,7 +3364,8 @@ genshin_release_all_notes()
 	{
 		game_note_send(v, "up")
 	}
-	Send, {Shift up}{Ctrl up}
+	game_note_send("Shift", "up")
+	game_note_send("Ctrl", "up")
 }
 
 genshin_build_resume_from_offset(targetMs)
@@ -3379,12 +3422,11 @@ genshin_pause()
 	isBtn1Paused:=1
 	btn1update()
 	SetTimer, genshin_main, Off
-	chord_humanize_clear_pending()
 	SetKeyDelay, -1, -1
 	genshin_release_all_notes()
 	playback_stop_progress()
 	playback_update_labels(genshin_pause_offset, 1)
-	statubar_txt("Paused @" Round(genshin_pause_offset) "ms | F10 Resume")
+	statubar_txt("已暂停 | F7 继续 · F10 显示/隐藏游戏 UI")
 }
 
 genshin_resume()
@@ -3436,6 +3478,8 @@ if((genshin_pressed_p > genshin_play_array.Length()
 and genshin_pressed_array.Length() == 0
 and chord_humanize_pending_array.Length() == 0
 and human_play_pending_array.Length() == 0
+and !IsObject(human_player.pendingError)
+and playback_get_current_ms() >= playback_total_ms
 and playback_get_current_ms() >= score_output_suppressed_until_ms)
 or (!global_mode && !genshin_win_hwnd))
 {
@@ -3449,6 +3493,9 @@ or (!global_mode && !genshin_win_hwnd))
 DllCall("QueryPerformanceCounter", "Int64P",  nowTime)
 ; genshin_window_active(genshin_window_exist())
 deltaMS:=live_clock_tick(nowTime//(freq/1000))
+playbackTargetHwnd := global_mode ? domiso_active_hwnd : genshin_win_hwnd
+if(!WinActive("ahk_id " playbackTargetHwnd) && genshin_pressed_array.Length())
+	genshin_release_all_notes()
 if(genshin_resume_array.Length() > 0 and deltaMS >= genshin_pause_offset)
 {
 	For _, elem in genshin_resume_array
@@ -3467,9 +3514,10 @@ if(genshin_resume_array.Length() > 0 and deltaMS >= genshin_pause_offset)
 	}
 	genshin_resume_array := Array()
 }
-Loop, % genshin_pressed_array.Length()
+; Releases mutate the owner list. Snapshot iteration visits every expired owner.
+pressedSnapshot := genshin_pressed_array.Clone()
+For _, elem in pressedSnapshot
 {
-	elem := genshin_pressed_array[A_Index]
 	releaseAt := elem.HasKey("releaseAt") ? elem.releaseAt : elem.delay + elem.time - play_release_lead_ms(elem.time)
 	if(deltaMS >= releaseAt) {
 		if(global_mode) {
@@ -3486,14 +3534,15 @@ Loop, % genshin_pressed_array.Length()
 	}
 }
 
+if(voice_pending_mode != ""
+&& genshin_pressed_p <= genshin_play_array.Length()
+&& deltaMS >= genshin_play_array[genshin_pressed_p].delay)
+	voice_commit_pending()
+if(human_play_finish_pending(deltaMS)=1)
+	Return
 human_play_play_pending(deltaMS)
 chord_humanize_play_pending(deltaMS)
 
-if(voice_pending_mode != "" && chord_humanize_pending_array.Length() == 0
-&& human_play_pending_array.Length() == 0
-&& genshin_pressed_p <= genshin_play_array.Length()
-&& deltaMS + 40 >= genshin_play_array[genshin_pressed_p].delay)
-	voice_commit_pending()
 
 genshin_prepare_p:=genshin_pressed_p
 While(genshin_prepare_p <= genshin_play_array.Length() and deltaMS + 40 >= genshin_play_array[genshin_prepare_p].delay)
@@ -3512,7 +3561,7 @@ While(genshin_pressed_p <= genshin_play_array.Length() and deltaMS >= genshin_pl
 	isGroupStart := genshin_pressed_p = 1 || genshin_play_array[genshin_pressed_p - 1].delay != genshin_play_array[genshin_pressed_p].delay
 	if(isGroupStart)
 	{
-		if(voice_pending_mode != "" && chord_humanize_pending_array.Length() == 0)
+		if(voice_pending_mode != "")
 			voice_commit_pending()
 		groupCount := chord_humanize_group_count(genshin_pressed_p)
 		nextIndex := genshin_pressed_p + groupCount
@@ -3578,12 +3627,74 @@ GuiDropFiles(GuiHwnd, FileArray, CtrlHwnd, X, Y) {
 	}
 }
 
+score_busy_for_load()
+{
+	global isBtn1Playing, isBtn1Paused, isBtn2Playing, isBtn2Paused, ensemble_active
+	return isBtn1Playing || isBtn1Paused || isBtn2Playing || isBtn2Paused || ensemble_active
+}
+
+playback_toggle_pause()
+{
+	global isBtn1Playing, isBtn1Paused, isBtn2Playing, isBtn2Paused, Notes
+	global playback_seek_ms, playback_pending_seek_ms
+	if(isBtn1Paused)
+		genshin_resume()
+	else if(isBtn1Playing)
+		genshin_pause()
+	else if(isBtn2Playing)
+	{
+		playback_seek_ms := Notes.GetPosition()
+		playback_pending_seek_ms := playback_seek_ms
+		Notes.Stop()
+		isBtn2Playing := 0, isBtn2Paused := 1
+		SetTimer, midi_playing_check, Off
+		playback_stop_progress()
+		playback_update_labels(playback_seek_ms, 1)
+		btn2update()
+		statubar_txt("试听已暂停，按 F7 继续。")
+	}
+	else if(isBtn2Paused)
+	{
+		Notes.Start(playback_seek_ms)
+		isBtn2Playing := 1, isBtn2Paused := 0
+		SetTimer, midi_playing_check, 100
+		playback_start_progress("listen")
+		btn2update()
+	}
+}
+
+playback_stop_all()
+{
+	global isBtn2Playing, isBtn2Paused, Notes
+	if(isBtn2Playing || isBtn2Paused)
+		Notes.Stop()
+	isBtn2Playing := 0, isBtn2Paused := 0
+	SetTimer, midi_playing_check, Off
+	midi_direct_cancel()
+	genshin_stop()
+	btn2update()
+}
+
 score_load_file(path)
 {
 	global hEdit1, editer, sheet_mode, plain_content, sheet_content, playback_seek_ms, playback_pending_seek_ms
+	global current_score_path, current_game, genshin_note_map
+	if(score_busy_for_load())
+	{
+		statubar_txt("请先停止当前演奏或跟读，再载入曲目。")
+		Return 0
+	}
 	if(!FileExist(path))
 	{
 		MsgBox, 0x41010, ERROR, Sheet file not found.
+		Return 0
+	}
+	if(midi_direct_is_file(path))
+		return midi_direct_open(path)
+	SplitPath, path,,, ext
+	if(ext!="txt" && ext!="dms")
+	{
+		statubar_txt("请选择 MIDI、TXT 或 DMS 文件。")
 		Return 0
 	}
 	FileGetSize, size, %path%, K
@@ -3598,6 +3709,8 @@ score_load_file(path)
 		MsgBox, 0x41010, ERROR, Can not open sheet file.
 		Return 0
 	}
+	midi_direct_cancel(1)
+	genshin_note_map := game_profile_note_map(current_game)
 	if(is_dms_file(f))
 	{
 		sheet_mode:="cipher"
@@ -3622,6 +3735,11 @@ score_load_file(path)
 	playback_seek_ms := 0
 	playback_pending_seek_ms := 0
 	Gosub, resolve
+	current_score_path := path
+	if(IsFunc("desktop_song_loaded"))
+		Func("desktop_song_loaded").Call(path)
+	SplitPath, path,,,, title
+	game_hud_set_song(title)
 	Return 1
 }
 
@@ -3672,6 +3790,8 @@ txt_list_guess_game(path, fallbackGame := "")
 txt_list_path_matches_game(path, gameId := "")
 {
 	global current_game
+	if(midi_direct_is_file(path))
+		Return 1
 	if(!game_profile_valid(gameId))
 		gameId := current_game
 	tag := txt_list_explicit_game(path)
@@ -3688,7 +3808,7 @@ txt_list_array_add_path(paths, path)
 		Return 0
 	SplitPath, path,,, ext
 	StringLower, ext, ext
-	if(ext!="txt" && ext!="dms")
+	if(ext!="txt" && ext!="dms" && ext!="mid" && ext!="midi")
 		Return 0
 	pathKey := path
 	StringLower, pathKey, pathKey
@@ -3919,6 +4039,8 @@ txt_list_restore_main(activateGame := 0)
 main_show()
 {
 	global gui_id, txt_list_main_hidden
+	if(web_ui_available() && web_ui_start())
+		return
 	Gui, main:Show
 	main_keep_non_topmost()
 	txt_list_main_hidden := 0
@@ -3964,7 +4086,7 @@ txt_list_add_path(path, save := 1)
 		Return 0
 	SplitPath, path,,, ext
 	StringLower, ext, ext
-	if(ext!="txt" && ext!="dms")
+	if(ext!="txt" && ext!="dms" && ext!="mid" && ext!="midi")
 		Return 0
 	pathKey := path
 	StringLower, pathKey, pathKey
@@ -4049,6 +4171,12 @@ txt_list_add_folder_path(folder)
 	Loop, Files, %pattern%, F
 	{
 		if(txt_list_path_matches_game(A_LoopFileFullPath, gameId))
+			paths .= A_LoopFileFullPath "`n"
+	}
+	for _, extension in ["mid", "midi"]
+	{
+		pattern := folder "\*." extension
+		Loop, Files, %pattern%, F
 			paths .= A_LoopFileFullPath "`n"
 	}
 	Sort, paths
@@ -4295,8 +4423,28 @@ if(global_mode){
 Goto, func_start_play_dispatch
 
 func_hotkey_play:
+if(f4_calibration_busy())
+{
+	statubar_txt("声音校准进行中，请完成或停止录制后再播放。")
+	Return
+}
+; Flush pending edits made just before switching from the desktop to the game.
+if(IsFunc("web_ui_tick"))
+	Func("web_ui_tick").Call()
 play_request_from_current := 0
 func_start_play_dispatch:
+if(f4_calibration_busy())
+{
+	statubar_txt("声音校准进行中，请完成或停止录制后再播放。")
+	Return
+}
+if(playback_resolving)
+	Return
+if(sheet_mode="midi" && midi_direct_status!="ready")
+{
+	statubar_txt("MIDI 尚未准备好，请等待完成或重试。")
+	Return
+}
 if(ensemble_active)
 {
 	statubar_txt("Stop accompaniment with F4 before score playback.")
@@ -4309,10 +4457,20 @@ if(nonAdmin)
 }
 if(!isBtn1Playing)
 {
-	Gosub resolve
-	genshin_array_sort(genshin_play_array)
-	if(midi_device) {
+	if(isBtn2Playing || isBtn2Paused) {
 		Gosub, func_btn_listen_stop
+	}
+	playRequestGeneration := midi_direct_generation
+	playback_resolving := 1
+	Gosub resolve
+	playback_resolving := 0
+	if(!score_resolve_ok || playRequestGeneration!=midi_direct_generation || ensemble_active)
+		Return
+	genshin_array_sort(genshin_play_array)
+	if(!genshin_play_array.Length())
+	{
+		statubar_txt("当前曲目没有可供此游戏演奏的音符。")
+		Return
 	}
 	if(play_request_from_current) {
 		genshin_play(playback_seek_ms)
@@ -4329,6 +4487,7 @@ no_midi_device_warning(){
 }
 
 func_btn_listen_stop:
+	isBtn2Paused := 0
 if(midi_device) {
 	playback_seek_ms := playback_get_current_ms()
 	playback_pending_seek_ms := playback_seek_ms
@@ -4343,6 +4502,23 @@ if(midi_device) {
 Return
 
 func_btn_listen:
+if(f4_calibration_busy())
+{
+	statubar_txt("声音校准进行中，请完成或停止录制后再试听。")
+	Return
+}
+if(playback_resolving)
+	Return
+if(isBtn1Playing || isBtn1Paused)
+{
+	statubar_txt("请先停止游戏演奏，再开始本地试听。")
+	Return
+}
+if(sheet_mode="midi" && midi_direct_status!="ready")
+{
+	statubar_txt("MIDI 尚未准备好，请等待完成或重试。")
+	Return
+}
 if(ensemble_active)
 {
 	statubar_txt("Stop accompaniment with F4 before MIDI preview.")
@@ -4351,7 +4527,13 @@ if(ensemble_active)
 if(midi_device) {
 	if(!isBtn2Playing)
 	{
+		isBtn2Paused := 0
+		listenRequestGeneration := midi_direct_generation
+		playback_resolving := 1
 		Gosub resolve
+		playback_resolving := 0
+		if(!score_resolve_ok || listenRequestGeneration!=midi_direct_generation || ensemble_active)
+			Return
 		; Clipboard:=output
 		Notes.Start(playback_seek_ms)
 		SetTimer, midi_playing_check, 1000
@@ -4406,11 +4588,11 @@ if(playback_slider_internal)
 {
 	Return
 }
-GuiControlGet, sliderValue,, playback_slider
+GuiControlGet, sliderValue, main:, playback_slider
 playback_slider_dragging := 1
 playback_pending_seek_ms := playback_slider_to_ms(sliderValue)
-GuiControl,, playback_elapsed_label, % playback_format_ms(playback_pending_seek_ms)
-GuiControl,, playback_total_label, % playback_format_ms(playback_total_ms)
+GuiControl, main:, playback_elapsed_label, % playback_format_ms(playback_pending_seek_ms)
+GuiControl, main:, playback_total_label, % playback_format_ms(playback_total_ms)
 if !GetKeyState("LButton", "P")
 {
 	playback_slider_dragging := 0
@@ -4421,6 +4603,12 @@ Return
 func_game_select:
 Gui, main:Submit, NoHide
 newGame := game_select=2 ? "genshin" : game_select=3 ? "sky" : "yihuan"
+if(newGame!=current_game && score_busy_for_load())
+{
+	GuiControl, main:Choose, game_select, % current_game="genshin" ? 2 : current_game="sky" ? 3 : 1
+	statubar_txt("请先停止当前演奏或跟读，再切换游戏。")
+	Return
+}
 if(newGame != current_game)
 {
 	txt_list_save_settings()
@@ -4435,7 +4623,10 @@ if(newGame != current_game)
 	txt_list_refresh(0)
 	playback_seek_ms := 0
 	playback_pending_seek_ms := 0
-	Gosub, resolve
+	if(sheet_mode="midi")
+		midi_direct_game_changed()
+	else
+		Gosub, resolve
 	statubar_txt("Game: " current_game_name)
 }
 else if(txt_list_game != current_game)
@@ -4462,14 +4653,22 @@ Return
 
 func_ensemble_select:
 Gui, main:Submit, NoHide
-newEnsembleMode := ensemble_select=1 ? "piano" : ensemble_select=2 ? "drum4" : "djem8"
-if(ensemble_set_mode(newEnsembleMode))
+newEnsembleMode := ensemble_select<=3 ? "piano"
+	: (ensemble_select=4 ? "drum4" : "djem8")
+newFollowInstrument := ensemble_select=1 ? "harmonic"
+	: (ensemble_select=2 ? "leaping" : (ensemble_select=3 ? "lyre" : ""))
+if(ensemble_set_mode(newEnsembleMode, newFollowInstrument))
 	statubar_txt("Accompaniment instrument: " ensemble_mode_name())
 Return
 
 func_btn_file:
+if(score_busy_for_load())
+{
+	statubar_txt("请先停止当前演奏或跟读，再打开文件。")
+	Return
+}
 Thread, NoTimers
-FileSelectFile, select_file, 1, , Title, DoMiSo Sheet (*.txt; *.dms)
+FileSelectFile, select_file, 3, , 打开音乐文件, MIDI / DoMiSo (*.mid; *.midi; *.txt; *.dms)
 Thread, NoTimers, false
 if select_file
 {
@@ -4555,7 +4754,7 @@ Return
 txt_list_add_files:
 Thread, NoTimers
 lastDir := txt_list_current_dir()
-FileSelectFile, selectedFiles, M3, %lastDir%, Add TXT/DMS, DoMiSo Sheet (*.txt; *.dms)
+FileSelectFile, selectedFiles, M3, %lastDir%, 添加音乐文件, MIDI / DoMiSo (*.mid; *.midi; *.txt; *.dms)
 Thread, NoTimers, false
 if(selectedFiles!="")
 {
@@ -4647,10 +4846,19 @@ PostMessage, 0xA1, 2
 Return
 
 resolve:
+score_resolve_ok := 1
 Gui, main:Submit, NoHide
 struggle_reset_runtime(1)
 load_yihuan_play_settings(1)
 _Instrument:=instrument_select-1
+if(sheet_mode="midi")
+{
+	if(midi_direct_status="ready")
+		score_resolve_ok := midi_direct_apply_events()
+	else
+		score_resolve_ok := 0
+	Return
+}
 if(sheet_mode=="normal")
 {
 	sheet_content:=editer
@@ -4701,7 +4909,7 @@ Loop, Parse, parse_content, `n,`r%A_Space%%A_Tab%	;逐行解析
 		bpm_parser(o)
 	}
 ;~ 	MsgBox, % NoteData
-	If(RegExMatch(A_LoopField,"iO)1=([A-G]\d?\d?\#?|b?)",p))	;解析调号标记
+	If(RegExMatch(A_LoopField,"iO)1=([A-G]\d?\d?[#b]?)",p))	;解析调号标记
 	{
 		tone_parser(p)
 	}
@@ -4960,14 +5168,90 @@ UAC()
 	{
 		try
 		{
-			if A_IsCompiled
-				Run *RunAs "%A_ScriptFullPath%" /restart
-			else
-				Run *RunAs "%A_AhkPath%" /restart "%A_ScriptFullPath%"
+			command := domiso_uac_relaunch_command(A_IsCompiled, A_AhkPath, A_ScriptFullPath, A_Args)
+			Run, % command
 		}
 		ExitApp
 	}
 }
+
+; Quote one Windows argument, including empty values, embedded quotes, and
+; backslashes before a closing quote. No cmd.exe/shell interpolation is used.
+; https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments
+domiso_quote_windows_argument(argument)
+{
+	quote := Chr(34)
+	result := quote
+	slashes := 0
+	Loop, Parse, argument
+	{
+		character := A_LoopField
+		if(character = "\")
+		{
+			slashes += 1
+			continue
+		}
+		count := character = quote ? slashes * 2 + 1 : slashes
+		Loop, % count
+			result .= "\"
+		result .= character
+		slashes := 0
+	}
+	Loop, % slashes * 2
+		result .= "\"
+	return result quote
+}
+
+domiso_uac_relaunch_command(compiled, ahkPath, scriptPath, parameters)
+{
+	command := "*RunAs " domiso_quote_windows_argument(compiled ? scriptPath : ahkPath) " /restart"
+	if(!compiled)
+		command .= " " domiso_quote_windows_argument(scriptPath)
+	for _, parameter in parameters
+		command .= " " domiso_quote_windows_argument(parameter)
+	return command
+}
+
+;@Ahk2Exe-IgnoreBegin
+domiso_uac_arguments_self_test()
+{
+	quote := Chr(34)
+	ahkPath := "C:\Program Files\AutoHotkey\AutoHotkey.exe"
+	scriptPath := "D:\音乐目录\Domiso source\DoMiSo.ahk"
+	parameters := ["--f4-reference-python=C:\Program Files\Python\python.exe"
+		, "--f4-reference-bank=D:\测试 音色\samples.npz", "--f4-self-instrument=Lyre"
+		, "", "plain", "two words", "tab`tvalue", "C:\trailing slash\", "\", "\\"
+		, "literal " quote "quote" quote, "slashes\\" quote "inside", "& | < > ^ % !"]
+	for _, compiled in [0, 1]
+	{
+		command := domiso_uac_relaunch_command(compiled, ahkPath, scriptPath, parameters)
+		if(SubStr(command, 1, 7) != "*RunAs ")
+			return 0
+		expected := compiled ? [scriptPath, "/restart"] : [ahkPath, "/restart", scriptPath]
+		for _, parameter in parameters
+			expected.Push(parameter)
+		; Parse a string only. Never call Run, ShellExecute, or UAC in this test.
+		argc := 0
+		argv := DllCall("Shell32\CommandLineToArgvW", "WStr", SubStr(command, 8), "IntP", argc, "Ptr")
+		if(!argv)
+			return 0
+		ok := argc = expected.Length()
+		if(ok)
+		{
+			Loop, % argc
+			{
+				actual := StrGet(NumGet(argv + (A_Index - 1) * A_PtrSize, 0, "Ptr"), "UTF-16")
+				if(!(actual == expected[A_Index]))
+					ok := 0
+			}
+		}
+		DllCall("LocalFree", "Ptr", argv, "Ptr")
+		if(!ok)
+			return 0
+	}
+	return 1
+}
+;@Ahk2Exe-IgnoreEnd
 
 free(ByRef var)
 {
@@ -4978,7 +5262,15 @@ GuiClose:
 ExitApp
 
 TrueExit:
+web_ui_shutdown()
+midi_direct_cancel()
+midi_convert_cancel(0)
+game_hud_shutdown()
+if(IsObject(Notes))
+	Notes.Stop()
+genshin_release_all_notes()
 ensemble_stop()
+f4_calibration_shutdown()
 IniWrite, % _Instrument, setting.ini, update, inst
 IniWrite, % version, setting.ini, update, ver
 log_flush()
@@ -4999,10 +5291,14 @@ Return
 +F6::
 voice_cycle_target("Shift+F6")
 Return
-F7::genshin_pause()
-F8::genshin_stop()
+F7::playback_toggle_pause()
+F8::
+if(f4_calibration_busy())
+	f4_calibration_cancel()
+playback_stop_all()
+Return
 F9::Gosub, func_hotkey_play
-F10::genshin_resume()
+F10::game_hud_toggle()
 F11::
 struggle_toggle("F11")
 Return

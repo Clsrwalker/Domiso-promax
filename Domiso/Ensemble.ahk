@@ -3,7 +3,7 @@
 
 ensemble_init()
 {
-	global ensemble_active, ensemble_mode, ensemble_timer_callback
+	global ensemble_active, ensemble_mode, ensemble_follow_instrument, ensemble_timer_callback
 	global ensemble_audio_enumerator, ensemble_audio_device, ensemble_audio_client
 	global ensemble_audio_capture, ensemble_audio_mix_format, ensemble_audio_started
 	global ensemble_audio_com_initialized, ensemble_audio_last_error
@@ -65,6 +65,10 @@ ensemble_init()
 	IniRead, ensemble_mode, setting.ini, ensemble, instrument, piano
 	if(ensemble_mode != "piano" && ensemble_mode != "drum4" && ensemble_mode != "djem8")
 		ensemble_mode := "piano"
+	IniRead, ensemble_follow_instrument, setting.ini, ensemble, follow_instrument, harmonic
+	if(ensemble_follow_instrument != "harmonic"
+	&& ensemble_follow_instrument != "leaping" && ensemble_follow_instrument != "lyre")
+		ensemble_follow_instrument := "harmonic"
 
 	ensemble_timer_callback := Func("ensemble_audio_tick")
 	ensemble_audio_enumerator := 0
@@ -197,7 +201,10 @@ ensemble_init()
 	ensemble_io_last_context_ms := 0.0
 	ensemble_io_last_diag_signature := ""
 	ensemble_io_last_diag_log_ms := 0.0
+	ensemble_timbre_init()
+	ensemble_follow_init()
 	ensemble_live_init()
+	ensemble_model_init()
 }
 
 ensemble_mode_name(mode := "")
@@ -206,21 +213,29 @@ ensemble_mode_name(mode := "")
 	if(mode = "")
 		mode := ensemble_mode
 	if(mode = "piano")
-		return "Unknown-song Piano"
+		return "ML Melody Follow - " ensemble_model_instrument_label()
 	if(mode = "drum4")
 		return "Drum ASKL"
 	return "Djem drum 8-key"
 }
 
-ensemble_set_mode(mode)
+ensemble_set_mode(mode, followInstrument := "")
 {
-	global ensemble_mode, ensemble_active
+	global ensemble_mode, ensemble_follow_instrument, ensemble_active
 	if(ensemble_active)
 		return 0
 	if(mode != "piano" && mode != "drum4" && mode != "djem8")
 		mode := "piano"
 	ensemble_mode := mode
 	IniWrite, % ensemble_mode, setting.ini, ensemble, instrument
+	if(mode = "piano" && followInstrument != "")
+	{
+		if(followInstrument != "harmonic" && followInstrument != "leaping"
+		&& followInstrument != "lyre")
+			followInstrument := "harmonic"
+		ensemble_follow_instrument := followInstrument
+		IniWrite, % ensemble_follow_instrument, setting.ini, ensemble, follow_instrument
+	}
 	return 1
 }
 
@@ -245,13 +260,13 @@ ensemble_toggle()
 ensemble_piano_output_test()
 {
 	global ensemble_active, current_game, nonAdmin
-	global isBtn1Playing, isBtn1Paused, isBtn2Playing
+	global isBtn1Playing, isBtn1Paused, isBtn2Playing, isBtn2Paused
 	if(ensemble_active)
 	{
 		ttm("请先按 F4 停止合奏，再用 Shift+F4 测试琴键输出", 2200)
 		return 0
 	}
-	if(isBtn1Playing || isBtn1Paused || isBtn2Playing)
+	if(isBtn1Playing || isBtn1Paused || isBtn2Playing || isBtn2Paused)
 	{
 		ttm("请先停止 F9/MIDI 播放，再用 Shift+F4 测试琴键", 2200)
 		return 0
@@ -290,7 +305,9 @@ ensemble_piano_output_test()
 ensemble_start()
 {
 	global ensemble_active, ensemble_mode, ensemble_game_hwnd
-	global isBtn1Playing, isBtn1Paused, isBtn2Playing, current_game, nonAdmin
+	global version
+	global isBtn1Playing, isBtn1Paused, isBtn2Playing, isBtn2Paused, current_game, nonAdmin
+	global sheet_mode, midi_direct_status, playback_resolving
 	global ensemble_audio_last_error, ensemble_timer_callback
 	global ensemble_audio_baseline, ensemble_audio_previous, ensemble_audio_warmup
 	global ensemble_audio_format, ensemble_audio_channels, ensemble_audio_rate
@@ -298,13 +315,24 @@ ensemble_start()
 	global ensemble_beat_ms, ensemble_last_status_ms, ensemble_start_ms
 	global ensemble_io_timer_resolution_active, ensemble_io_focus_ok
 	global ensemble_io_focus_lost_since_ms, ensemble_io_focus_reset_done
+	global f4_cal, ensemble_model_error
+	if(f4_calibration_busy())
+	{
+		statubar_txt("声音校准进行中，请完成或停止录制后再按 F4。")
+		return 0
+	}
 
 	if(current_game != "genshin")
 	{
 		statubar_txt("Accompaniment is available for Genshin only.")
 		return 0
 	}
-	if(isBtn1Playing || isBtn1Paused || isBtn2Playing)
+	if(playback_resolving || (sheet_mode="midi" && midi_direct_status="preparing"))
+	{
+		statubar_txt("请等待 MIDI 准备完成，再开始实时跟读。")
+		return 0
+	}
+	if(isBtn1Playing || isBtn1Paused || isBtn2Playing || isBtn2Paused)
 	{
 		statubar_txt("Stop score playback/MIDI preview before accompaniment.")
 		return 0
@@ -322,8 +350,13 @@ ensemble_start()
 		statubar_txt("Focus Genshin, open the selected instrument, then press F4.")
 		return 0
 	}
-
-	if(!ensemble_audio_open())
+	modelCapture := ensemble_mode = "piano" && ensemble_model_start()
+	if(ensemble_mode="piano" && !modelCapture && IsObject(f4_cal))
+	{
+		f4_calibration_notice("F4 启动失败", ensemble_model_error)
+		return 0
+	}
+	if(!modelCapture && !ensemble_audio_open())
 	{
 		statubar_txt("Audio capture failed: " ensemble_audio_last_error)
 		return 0
@@ -342,7 +375,8 @@ ensemble_start()
 	if(ensemble_mode = "piano")
 	{
 		nowMs := ensemble_clock_now_ms()
-		ensemble_live_start(nowMs)
+		ensemble_follow_start(nowMs)
+        f4_memory_start(nowMs)
 		ensemble_io_focus_ok := 1
 		ensemble_io_focus_lost_since_ms := 0.0
 		ensemble_io_focus_reset_done := 0
@@ -355,15 +389,18 @@ ensemble_start()
 	}
 	if(ensemble_mode != "piano")
 		SetKeyDelay, 1, 25
-	timerPeriod := ensemble_mode = "piano" ? 8 : 15
+	timerPeriod := ensemble_mode = "piano" ? 5 : 15
 	SetTimer, % ensemble_timer_callback, %timerPeriod%
 	ensemble_update_controls()
 	if(ensemble_mode = "piano")
 	{
-		statubar_txt("F4 Piano | LISTENING for about one stable bar | unknown song; TXT unused | F4 Stop")
-		log_write("F4 Piano start | Console loopback | " ensemble_audio_format
-			. " " ensemble_audio_channels "ch " ensemble_audio_rate "Hz")
-		ttm("F4 Piano 已启动：请保持21键乐器界面，先监听约1小节", 2600)
+		statubar_txt("F4 ML Melody Follow starting - " ensemble_model_instrument_label() " | F4 Stop")
+		log_write("F4 ML Melody Follow start | DIRECT | loaded score ignored"
+			. " | app " version
+			. " | model " ensemble_model_instrument_cli()
+			. (modelCapture ? " | ONNX loopback | Session reset"
+				: " | legacy fallback"))
+		ttm("F4 跟读已启动；现场记忆与同步设置可在设置页调整", 3600)
 	}
 	else
 		statubar_txt("Accompaniment listening: " ensemble_mode_name() " | F4 Stop")
@@ -388,8 +425,11 @@ ensemble_stop(reason := "")
 	if(ensemble_mode = "piano")
 	{
 		nowMs := ensemble_clock_now_ms()
-		ensemble_live_stop(nowMs, reason)
+		sessionSummary := ensemble_model_session_summary()
+		f4_memory_stop(nowMs)
+		ensemble_follow_stop(nowMs)
 		ensemble_io_clear_output(nowMs)
+		ensemble_model_stop()
 	}
 	ensemble_audio_close()
 	if(ensemble_io_timer_resolution_active)
@@ -402,7 +442,7 @@ ensemble_stop(reason := "")
 	if(wasActive)
 	{
 		if(ensemble_mode = "piano")
-			log_write("F4 Piano stop | " reason)
+			log_write("F4 Piano Follow stop | " reason " | " sessionSummary)
 		statubar_txt("Accompaniment stopped" (reason != "" ? " (" reason ")" : "") ".")
 	}
 }
@@ -534,11 +574,27 @@ ensemble_audio_tick()
 {
 	global ensemble_active, ensemble_audio_capture, ensemble_audio_last_error
 	global ensemble_mode, ensemble_audio_rate
+	global ensemble_model_started
 	global ensemble_io_last_packet_ms, ensemble_io_packet_count
 	global ensemble_io_silent_packet_count, ensemble_io_timestamp_error_count
 	global ensemble_io_timestamp_clamp_count
 	Critical, 5
-	if(!ensemble_active || !ensemble_audio_capture)
+	if(!ensemble_active)
+	{
+		Critical, Off
+		return
+	}
+	if(ensemble_mode = "piano" && ensemble_model_started)
+	{
+		nowMs := ensemble_clock_now_ms()
+		ensemble_process_pending_piano(nowMs, "schedule")
+		ensemble_model_poll(nowMs)
+		if(ensemble_active)
+			ensemble_process_pending_piano(ensemble_clock_now_ms(), "analysis")
+		Critical, Off
+		return
+	}
+	if(!ensemble_audio_capture)
 	{
 		Critical, Off
 		return
@@ -764,10 +820,14 @@ ensemble_process_audio_packet(dataPtr, frameCount, packetTimeMs := 0)
 		: Max(0.00090, oldBaseline * 0.16)
 	if(ensemble_mode = "piano" && energy >= minEnergy && peak >= minPeak)
 		ensemble_io_last_audio_ms := nowMs
-	onsetAllowed := ensemble_mode = "piano"
-		? nowMs >= ensemble_io_self_onset_until_ms
-		: nowMs >= ensemble_ignore_until_ms
-	if(onsetAllowed
+	if(ensemble_mode = "piano")
+	{
+		; The follower owns piano attack hysteresis and self-echo rejection.
+		; It must see every packet so a sustained tail can re-arm correctly.
+		if(ensemble_follow_audio_gate(nowMs, energy, peak, oldBaseline, rise, ratio))
+			ensemble_handle_onset(nowMs, ratio)
+	}
+	else if(nowMs >= ensemble_ignore_until_ms
 	&& energy >= minEnergy
 	&& peak >= minPeak
 	&& ratio >= minRatio
@@ -816,7 +876,7 @@ ensemble_handle_onset(nowMs, strength)
 	if(ensemble_last_onset_ms)
 	{
 		gap := nowMs - ensemble_last_onset_ms
-		minGap := ensemble_mode = "piano" ? 90 : 220
+		minGap := ensemble_mode = "piano" ? 45 : 220
 		if(gap < minGap)
 			return
 	}
@@ -827,9 +887,8 @@ ensemble_handle_onset(nowMs, strength)
 
 	if(ensemble_mode = "piano")
 	{
-		; Unknown-song Piano observes rhythm only.  It never tries to match the
-		; loaded TXT and never schedules the legacy phrase-response path.
-		ensemble_live_observe(nowMs, strength)
+		; One accepted peer attack drives one melody-shadow output.
+		ensemble_follow_onset(nowMs, strength)
 		return
 	}
 
@@ -975,6 +1034,7 @@ ensemble_reset_piano_state()
 	ensemble_io_silent_packet_count := 0
 	ensemble_io_timestamp_error_count := 0
 	ensemble_io_timestamp_clamp_count := 0
+	ensemble_follow_init()
 }
 
 ensemble_process_pending_piano(nowMs := 0, phase := "all")
@@ -984,13 +1044,11 @@ ensemble_process_pending_piano(nowMs := 0, phase := "all")
 		return
 	if(nowMs <= 0)
 		nowMs := ensemble_clock_now_ms()
-	; Scheduler and releases run before the expensive spectral scan on every
-	; timer cycle.  Capture then appends fresh audio, and analysis runs afterward.
+	; Releases/focus run before capture.  The onset-gated spectrum runs afterward.
 	if(phase != "analysis")
-		ensemble_live_io_schedule(nowMs)
+		ensemble_follow_schedule(nowMs)
 	if(phase != "schedule")
-		ensemble_live_io_analyze(nowMs)
-	ensemble_live_tick(nowMs)
+		ensemble_follow_analyze(nowMs)
 }
 
 ensemble_clock_now_ms()
@@ -1295,6 +1353,7 @@ ensemble_live_io_analyze(nowMs)
 	ensemble_live_apply_self_mask(energies, nowMs)
 	evidence := Min(1.0, Max(0.0, energies.rms / 0.0030))
 	ensemble_live_observe_energies(nowMs, energies, evidence)
+	timbreMatch := ensemble_timbre_match(energies.timbreFeatures, nowMs)
 
 	total := 0.0
 	lower := 0.0
@@ -1322,6 +1381,11 @@ ensemble_live_io_analyze(nowMs)
 			index -= 1
 		}
 	}
+	; A reliable instrument profile corrects octave/harmonic errors.  Unfamiliar
+	; audio keeps the original high-band heuristic above as a safe fallback.
+	if(IsObject(timbreMatch) && timbreMatch.reliable
+	&& timbreMatch.note >= 0 && timbreMatch.note <= 20)
+		melodyNote := timbreMatch.note
 	lowerRatio := total > 0 ? lower / total : 0.0
 	recentOnsets := 0
 	windowMs := ensemble_live_beat_ms > 0
@@ -1358,18 +1422,25 @@ ensemble_live_io_analyze(nowMs)
 		, "lowActivity":ensemble_io_lower_ema
 		, "opponentBassActive":ensemble_io_lower_ema >= 0.62 ? 1 : 0
 		, "melodyActivity":ensemble_io_melody_activity_ema
-		, "melodyNote":melodyNote, "evidence":ensemble_io_evidence_ema}
+		, "melodyNote":melodyNote, "evidence":ensemble_io_evidence_ema
+		, "timbreInstrument":IsObject(timbreMatch) ? timbreMatch.instrument : ""
+		, "timbreScore":IsObject(timbreMatch) ? timbreMatch.score : 0.0
+		, "timbreMargin":IsObject(timbreMatch) ? timbreMatch.margin : 0.0
+		, "timbreReliable":IsObject(timbreMatch) ? timbreMatch.reliable : 0}
 }
 
 ensemble_live_extract_energies(sampleCount := 600)
 {
-	global ensemble_pitch_buffer, ensemble_pitch_window_mid
+	global ensemble_pitch_buffer, ensemble_pitch_window_fast
+	global ensemble_pitch_window_mid, ensemble_pitch_window
 	global ensemble_pitch_frequencies, ensemble_pitch_sample_rate
 
 	bufferLength := ensemble_pitch_buffer.Length()
 	if(bufferLength < sampleCount || ensemble_pitch_sample_rate < 4000)
 		return ""
 	startIndex := bufferLength - sampleCount + 1
+	window := sampleCount <= 432 ? ensemble_pitch_window_fast
+		: (sampleCount <= 600 ? ensemble_pitch_window_mid : ensemble_pitch_window)
 	mean := 0.0
 	Loop, % sampleCount
 		mean += ensemble_pitch_buffer[startIndex + A_Index - 1]
@@ -1381,15 +1452,19 @@ ensemble_live_extract_energies(sampleCount := 600)
 		rmsSum += centered * centered
 	}
 	energies := Array()
+	timbreFeatures := Array()
 	For _, frequency in ensemble_pitch_frequencies
 	{
 		fundamental := ensemble_goertzel_power(frequency, startIndex
-			, sampleCount, mean, ensemble_pitch_window_mid)
+			, sampleCount, mean, window)
 		harmonic := ensemble_goertzel_power(frequency * 2.0, startIndex
-			, sampleCount, mean, ensemble_pitch_window_mid)
+			, sampleCount, mean, window)
+		timbreFeatures.Push(Sqrt(Max(0.0, fundamental)))
+		timbreFeatures.Push(Sqrt(Max(0.0, harmonic)))
 		energies.Push(Max(0.0, fundamental + harmonic * 0.20))
 	}
 	energies.rms := Sqrt(rmsSum / sampleCount)
+	energies.timbreFeatures := timbreFeatures
 	return energies
 }
 
@@ -1556,32 +1631,92 @@ ensemble_live_io_emit(plan, nowMs)
 	if(keys.Length() < 1 || keys.Length() > 2)
 		return 0
 	sendText := ""
+	replaceMelody := plan.HasKey("replaceMelody") && plan.replaceMelody
+	if(replaceMelody)
+	{
+		; Model following is one melodic voice. Hold the previous key until this
+		; onset, then release it in the same SendEvent batch as the new keydown.
+		; This preserves real long holds without accumulating overlapping keys.
+		oldKeys := Array()
+		For oldKey, _ in ensemble_io_keys_down
+		{
+			if(!ensemble_array_contains(keys, oldKey))
+				oldKeys.Push(oldKey)
+		}
+		For _, oldKey in oldKeys
+		{
+			sendText .= "{" oldKey " up}"
+			ensemble_live_io_cancel_release_key(oldKey)
+			ensemble_io_keys_down.Delete(oldKey)
+		}
+	}
 	For _, keyName in keys
 	{
-		if(!ensemble_io_keys_down.HasKey(keyName))
-			sendText .= "{" keyName " down}"
+		if(ensemble_io_keys_down.HasKey(keyName))
+		{
+			; Repeated notes must create a real up/down edge.  Remove the old
+			; release token so it cannot cut the newly retriggered note short.
+			sendText .= "{" keyName " up}"
+			ensemble_live_io_cancel_release_key(keyName)
+			ensemble_io_keys_down.Delete(keyName)
+		}
+		sendText .= "{" keyName " down}"
 	}
-	if(sendText = "")
-		return 0
 	; Keep the proven Event backend used by normal Domiso playback.  One combined
 	; call still makes a two-note voicing effectively simultaneous while games
 	; that reject injected SendInput events continue to receive it.
 	SendEvent, % sendText
+	followExact := plan.HasKey("followExact") && plan.followExact
+	followScore := plan.HasKey("followScore") && plan.followScore
+	melodyShadow := plan.HasKey("melodyShadow") && plan.melodyShadow
 	durationMs := plan.HasKey("durationMs") ? plan.durationMs : 110
-	releaseAt := nowMs + Min(180.0, Max(80.0, durationMs))
+	releaseAt := melodyShadow
+		? nowMs + Min(650.0, Max(70.0, durationMs))
+		: (followExact
+		? nowMs + Min(82.0, Max(48.0, durationMs))
+		: (followScore ? nowMs + Min(600.0, Max(55.0, durationMs))
+			: nowMs + Min(180.0, Max(80.0, durationMs))))
 	For _, keyName in keys
 	{
 		ensemble_io_keys_down[keyName] := 1
 		noteIndex := ensemble_piano_key_note_index(keyName)
 		if(noteIndex >= 0)
-			ensemble_io_self_mask_until[noteIndex] := releaseAt + 280.0
+			ensemble_io_self_mask_until[noteIndex] := melodyShadow
+				? nowMs + 420.0 : ((followExact || followScore)
+					? nowMs + 220.0 : releaseAt + 280.0)
 	}
+	; Register attempted output for acoustic verification. Sending a key does
+	; not establish that the instrument UI was open or that sound was rendered.
+	modelSequence := plan.HasKey("modelSequence") ? plan.modelSequence : -1
+	For _, noteIndex in plan.noteIndices
+		ensemble_model_note_sent(noteIndex, durationMs, modelSequence)
 	ensemble_io_self_onset_until_ms := Max(ensemble_io_self_onset_until_ms
-		, nowMs + 72.0)
+		, nowMs + ((followExact || followScore) ? 105.0 : 72.0))
 	ensemble_io_release_queue.Push({"atMs":releaseAt, "keys":keys})
 	ensemble_io_emit_count += 1
 	ensemble_io_last_keydown_ms := nowMs
 	return 1
+}
+
+ensemble_live_io_cancel_release_key(keyName)
+{
+	global ensemble_io_release_queue
+	keptQueue := Array()
+	For _, item in ensemble_io_release_queue
+	{
+		keptKeys := Array()
+		For _, queuedKey in item.keys
+		{
+			if(queuedKey != keyName)
+				keptKeys.Push(queuedKey)
+		}
+		if(keptKeys.Length() > 0)
+		{
+			item.keys := keptKeys
+			keptQueue.Push(item)
+		}
+	}
+	ensemble_io_release_queue := keptQueue
 }
 
 ensemble_live_io_release_due(nowMs)
@@ -1676,6 +1811,12 @@ ensemble_live_update_runtime_status(nowMs, detail := "")
 		, "lowActivity", 0.0)
 	contextMelody := ensemble_live_context_value(ensemble_io_last_context
 		, "melodyNote", -1)
+	contextTimbre := ensemble_live_context_value(ensemble_io_last_context
+		, "timbreInstrument", "")
+	contextTimbreScore := ensemble_live_context_value(ensemble_io_last_context
+		, "timbreScore", 0.0)
+	contextTimbreMargin := ensemble_live_context_value(ensemble_io_last_context
+		, "timbreMargin", 0.0)
 	if(snapshot.state = "listening" && snapshot.startMs > 0
 	&& nowMs - snapshot.startMs > 5000)
 	{
@@ -1735,7 +1876,10 @@ ensemble_live_update_runtime_status(nowMs, detail := "")
 			. " emitRejects " ensemble_io_emit_reject_count
 			. " pending " pendingCount
 			. " contextLow " Round(contextLower, 3)
-			. " contextMelody " contextMelody)
+			. " contextMelody " contextMelody
+			. " timbre " (contextTimbre != "" ? contextTimbre : "fallback")
+			. " timbreScore " Round(contextTimbreScore, 3)
+			. " timbreMargin " Round(contextTimbreMargin, 3))
 	}
 	audioDiagnostic := InStr(reason, "NO AUDIO INPUT") || InStr(reason, "AUDIO TOO QUIET")
 	if(snapshot.state != ensemble_io_last_status_state
@@ -1763,6 +1907,7 @@ ensemble_piano_adapter_self_test()
 {
 	global ensemble_pitch_buffer, ensemble_pitch_sample_rate
 	global ensemble_onset_history
+	global ensemble_io_release_queue, ensemble_io_keys_down
 	global ensemble_audio_rate, ensemble_io_last_packet_energy
 	global ensemble_io_evidence_ema
 	result := {"ok":1, "passed":0, "failed":0, "failures":Array()}
@@ -1783,6 +1928,10 @@ ensemble_piano_adapter_self_test()
 	ranking := ensemble_live_score_chords(ensemble_live_chroma_from_21(energies, 1))
 	ensemble_live_self_assert(result, ranking.best = "C"
 		, "production polyphonic spectral path", "best=" ranking.best)
+	fastEnergies := ensemble_live_extract_energies(432)
+	fastRanking := ensemble_live_score_chords(ensemble_live_chroma_from_21(fastEnergies, 1))
+	ensemble_live_self_assert(result, fastRanking.best = "C"
+		, "fast Hamming spectral path", "best=" fastRanking.best)
 	; WASAPI AUDCLNT_BUFFERFLAGS_SILENT must replace stale analysis samples.
 	ensemble_audio_rate := 48000
 	ensemble_io_last_packet_energy := 0.25
@@ -1858,6 +2007,15 @@ ensemble_piano_adapter_self_test()
 	secondClock := ensemble_clock_now_ms()
 	ensemble_live_self_assert(result, secondClock >= firstClock
 		, "monotonic QPC adapter clock")
+	ensemble_io_release_queue := [{"atMs":100.0, "keys":["q", "w"]}
+		, {"atMs":200.0, "keys":["q"]}]
+	ensemble_io_keys_down := {"q":1, "w":1}
+	ensemble_live_io_cancel_release_key("q")
+	retriggerQueueOk := ensemble_io_release_queue.Length() = 1
+		&& ensemble_io_release_queue[1].keys.Length() = 1
+		&& ensemble_io_release_queue[1].keys[1] = "w"
+	ensemble_live_self_assert(result, retriggerQueueOk
+		, "same-key retrigger cancels stale releases")
 	result.summary := result.ok ? "PASS " result.passed : "FAIL " result.failed
 	return result
 }
@@ -4147,7 +4305,7 @@ ensemble_update_runtime_status(nowMs, detail := "")
 	global ensemble_piano_meter, ensemble_piano_meter_confidence
 	if(ensemble_mode = "piano")
 	{
-		ensemble_live_update_runtime_status(nowMs, detail)
+		ensemble_follow_update_runtime_status(nowMs, detail)
 		return
 	}
 	if(nowMs - ensemble_last_status_ms < 800)

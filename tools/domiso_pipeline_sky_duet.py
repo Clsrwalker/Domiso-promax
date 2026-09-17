@@ -219,7 +219,7 @@ def write_report(path: str, input_midi: str, metrics: dict, profile: str, reason
         f.write("\n".join(lines))
 
 
-def convert_midi(input_midi: str, out_dir: str, profile_name: str, count_in_beats: float = 4.0) -> dict:
+def convert_midi(input_midi: str, out_dir: str, profile_name: str, count_in_beats: float = 4.0, prepare_only: bool = False) -> dict:
     p = PROFILES[profile_name]
     parsed = core.parse_midi(input_midi)
     tpb = parsed["tpb"]
@@ -264,6 +264,10 @@ def convert_midi(input_midi: str, out_dir: str, profile_name: str, count_in_beat
 
     seg_a = base.intervals_to_segments_limited(part_a_intervals, total_steps, 1)
     seg_b = base.intervals_to_segments_limited(part_b_intervals, total_steps, p.b_max_poly)
+    # Direct MIDI playback consumes the arrangement before score serialization.
+    if prepare_only:
+        return {"voices": {"A": seg_a, "B": seg_b}, "tempo_steps": tempo_steps, "profile": profile_name}
+
     lines_a = core.serialize_voice(seg_a, tempo_steps)
     lines_b = core.serialize_voice(seg_b, tempo_steps)
 

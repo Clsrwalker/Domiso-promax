@@ -2,7 +2,19 @@
 param(
     [Parameter()]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version = '4.0.7'
+    [string]$Version = '4.6.6',
+
+    [Parameter()]
+    [string]$MidiRuntimeDirectory,
+
+    [Parameter()]
+    [string]$UiRuntimeDirectory,
+
+    [Parameter()]
+    [string]$FollowerHostPath,
+
+    [Parameter()]
+    [switch]$IncludeZip
 )
 
 Set-StrictMode -Version Latest
@@ -173,6 +185,7 @@ $exeName = "$releaseStem.exe"
 $zipName = "${releaseStem}_Package.zip"
 $exePath = Join-Path $distRoot $exeName
 $zipPath = Join-Path $distRoot $zipName
+$releaseDirectory = Join-Path $distRoot "Domiso_v$Version"
 
 $ahkSource = Join-Path $domisoRoot 'DoMiSo.ahk'
 $metaFile = Join-Path $domisoRoot 'meta.ahk'
@@ -184,6 +197,75 @@ $updaterBinary = Join-Path $domisoRoot 'updater.exe'
 $tcc = Join-Path $domisoRoot 'ahk_compiler\tcc\tcc.exe'
 $ahk2Exe = Join-Path $domisoRoot 'ahk_compiler\Ahk2Exe.exe'
 $ahkBase = Join-Path $domisoRoot 'ahk_compiler\AutoHotkeyU64.exe'
+if ([string]::IsNullOrWhiteSpace($FollowerHostPath)) {
+    $FollowerHostPath = Join-Path $domisoRoot "follower_runtime\DomisoFollowerHost_v$Version.exe"
+}
+$followerHost = [System.IO.Path]::GetFullPath($FollowerHostPath)
+$followerName = [System.IO.Path]::GetFileName($followerHost)
+$followerBuildManifest = [System.IO.Path]::ChangeExtension($followerHost, 'build-manifest.json')
+$followerNotice = Join-Path $domisoRoot 'follower_runtime\THIRD_PARTY_NOTICES.txt'
+$followerSpecyLicense = Join-Path $domisoRoot 'follower_runtime\LICENSE-Specy.txt'
+$ensembleModelSource = Join-Path $domisoRoot 'EnsembleModel.ahk'
+$calibrationSource = Join-Path $domisoRoot 'F4Calibration.ahk'
+$midiRuntimeFiles = @()
+$uiRuntimeFiles = @()
+$webAssetFiles = @('index.html', 'app.css', 'app.js')
+    # A runnable folder is always produced. ZIP is only an optional additional
+    # transport; it must not control whether essential runtimes are packaged.
+    if ([string]::IsNullOrWhiteSpace($UiRuntimeDirectory)) {
+        $UiRuntimeDirectory = Join-Path $domisoRoot 'ui_runtime'
+    }
+    $UiRuntimeDirectory = [System.IO.Path]::GetFullPath($UiRuntimeDirectory)
+    $uiPrefix = $UiRuntimeDirectory.TrimEnd('\') + '\'
+    $uiManifestPath = Join-Path $UiRuntimeDirectory 'build-manifest.json'
+    Assert-RegularFile -LiteralPath $uiManifestPath
+    $uiManifest = [System.IO.File]::ReadAllText($uiManifestPath) | ConvertFrom-Json
+    foreach ($uiFile in $uiManifest.files) {
+        $uiPath = [System.IO.Path]::GetFullPath((Join-Path $UiRuntimeDirectory $uiFile.name))
+        if (-not $uiPath.StartsWith($uiPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "UI manifest path escapes its runtime directory: $($uiFile.name)"
+        }
+        Assert-RegularFile -LiteralPath $uiPath
+        if ((Get-Sha256Hex -LiteralPath $uiPath) -ne $uiFile.sha256.ToUpperInvariant()) {
+            throw "UI runtime hash mismatch: $($uiFile.name)"
+        }
+        $uiRuntimeFiles += $uiFile.name.Replace('\', '/')
+    }
+    $uiRuntimeFiles += 'build-manifest.json'
+    $uiDifference = @(Compare-Object -ReferenceObject @($uiRuntimeFiles | Sort-Object) -DifferenceObject @(Get-RelativeFileList -Root $UiRuntimeDirectory))
+    if ($uiDifference.Count -ne 0 -or $uiRuntimeFiles -notcontains 'DomisoWebHost.exe') {
+        throw 'UI runtime is missing its entry point or differs from its verified manifest.'
+    }
+    foreach ($asset in $webAssetFiles) {
+        Assert-RegularFile -LiteralPath (Join-Path $domisoRoot "web\$asset")
+    }
+    if ([string]::IsNullOrWhiteSpace($MidiRuntimeDirectory)) {
+        $MidiRuntimeDirectory = Join-Path $domisoRoot 'midi_runtime'
+    }
+    $MidiRuntimeDirectory = [System.IO.Path]::GetFullPath($MidiRuntimeDirectory)
+    $runtimePrefix = $MidiRuntimeDirectory.TrimEnd('\') + '\'
+    $runtimeManifestPath = Join-Path $MidiRuntimeDirectory 'runtime_manifest.json'
+    Assert-RegularFile -LiteralPath $runtimeManifestPath
+    $runtimeManifest = [System.IO.File]::ReadAllText($runtimeManifestPath) | ConvertFrom-Json
+    if ($runtimeManifest.engine_version -ne '1.0.0' -or $runtimeManifest.entry -ne 'DomisoMidiEngine.exe') {
+        throw 'MIDI runtime manifest has an incompatible protocol version or entry point.'
+    }
+    foreach ($runtimeFile in $runtimeManifest.files) {
+        $runtimePath = [System.IO.Path]::GetFullPath((Join-Path $MidiRuntimeDirectory $runtimeFile.path))
+        if (-not $runtimePath.StartsWith($runtimePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "MIDI manifest path escapes its runtime directory: $($runtimeFile.path)"
+        }
+        Assert-RegularFile -LiteralPath $runtimePath
+        if ((Get-Sha256Hex -LiteralPath $runtimePath) -ne $runtimeFile.sha256.ToUpperInvariant()) {
+            throw "MIDI runtime hash mismatch: $($runtimeFile.path)"
+        }
+        $midiRuntimeFiles += $runtimeFile.path.Replace('\', '/')
+    }
+    $midiRuntimeFiles += 'runtime_manifest.json'
+    $midiDifference = @(Compare-Object -ReferenceObject @($midiRuntimeFiles | Sort-Object) -DifferenceObject @(Get-RelativeFileList -Root $MidiRuntimeDirectory))
+    if ($midiDifference.Count -ne 0) {
+        throw 'MIDI runtime contains missing or unexpected files compared with its verified manifest.'
+    }
 
 # This is the exact runtime-tool payload shipped by the v3.2.1 package. It is
 # deliberately explicit: new tests, local settings/logs, caches, and application
@@ -197,6 +279,8 @@ $runtimeToolFiles = @(
     'audio_transcribe_basic_pitch.py',
     'domiso_generate_all.py',
     'domiso_generate_select.py',
+    'domiso_midi_prepare.py',
+    'domiso_midi_events.md',
     'DOMISO_PIPELINE.md',
     'domiso_pipeline.py',
     'domiso_pipeline_guitar.py',
@@ -257,7 +341,13 @@ $requiredBuildFiles = @(
     $updaterSource,
     $tcc,
     $ahk2Exe,
-    $ahkBase
+    $ahkBase,
+    $followerHost,
+    $followerBuildManifest,
+    $followerNotice,
+    $followerSpecyLicense,
+    $ensembleModelSource,
+    $calibrationSource
 )
 foreach ($required in $requiredBuildFiles) {
     Assert-RegularFile -LiteralPath $required
@@ -267,6 +357,32 @@ $escapedVersion = [System.Text.RegularExpressions.Regex]::Escape($Version)
 $metaText = [System.IO.File]::ReadAllText($metaFile)
 $versionText = [System.IO.File]::ReadAllText($versionFile).Trim()
 $ahkText = [System.IO.File]::ReadAllText($ahkSource)
+$calibrationText = [System.IO.File]::ReadAllText($calibrationSource)
+$embeddedFollowerPath = [System.IO.Path]::GetFullPath((Join-Path $domisoRoot "follower_runtime\$followerName"))
+if ($embeddedFollowerPath -ne $followerHost) {
+    throw 'FollowerHostPath must identify the follower_runtime file referenced by FileInstall.'
+}
+$followerReferences = @([System.Text.RegularExpressions.Regex]::Matches($calibrationText, 'DomisoFollowerHost_v\d+\.\d+\.\d+\.exe'))
+if ($followerReferences.Count -lt 2 -or @($followerReferences | Where-Object { $_.Value -ne $followerName }).Count -ne 0) {
+    throw "F4Calibration.ahk must embed and launch the selected follower host: $followerName"
+}
+$hostManifest = Get-Content -LiteralPath $followerBuildManifest -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($hostManifest.version -ne $Version -or $hostManifest.file -ne $followerName -or
+    $hostManifest.sha256.ToUpperInvariant() -ne (Get-Sha256Hex -LiteralPath $followerHost) -or
+    -not $hostManifest.self_check.ok) {
+    throw 'Follower host version, hash or dependency self-check does not match its build manifest.'
+}
+foreach ($source in $hostManifest.sources) {
+    $sourcePath = [System.IO.Path]::GetFullPath((Join-Path $repositoryRoot $source.path))
+    $sourcePrefix = [System.IO.Path]::GetFullPath((Join-Path $toolsRoot 'follower_ml')).TrimEnd('\') + '\'
+    if (-not $sourcePath.StartsWith($sourcePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Follower source manifest escapes its source directory: $($source.path)"
+    }
+    Assert-RegularFile -LiteralPath $sourcePath
+    if ((Get-Sha256Hex -LiteralPath $sourcePath) -ne $source.sha256.ToUpperInvariant()) {
+        throw "Follower source changed after host compilation: $($source.path)"
+    }
+}
 $metaVersionPattern = '(?m)^\s*version\s*:=\s*"' + $escapedVersion + '"\s*$'
 if ($metaText -notmatch $metaVersionPattern) {
     throw "meta.ahk does not declare release version $Version."
@@ -299,7 +415,10 @@ if (-not [System.IO.Directory]::Exists($distRoot)) {
 if ([System.IO.File]::Exists($exePath) -or [System.IO.Directory]::Exists($exePath)) {
     throw "Release already exists; choose a new version (nothing was overwritten): $exePath"
 }
-if ([System.IO.File]::Exists($zipPath) -or [System.IO.Directory]::Exists($zipPath)) {
+if (Test-Path -LiteralPath $releaseDirectory) {
+    throw "Release folder already exists; nothing was overwritten: $releaseDirectory"
+}
+if ($IncludeZip -and ([System.IO.File]::Exists($zipPath) -or [System.IO.Directory]::Exists($zipPath))) {
     throw "Release already exists; choose a new version (nothing was overwritten): $zipPath"
 }
 
@@ -328,7 +447,9 @@ try {
             '/out', $exePath,
             '/base', '.\ahk_compiler\AutoHotkeyU64.exe',
             '/cp', '65001',
-            '/compress', '1',
+            # Keep PE resources readable for byte-for-byte embedded-host
+            # verification. The PyInstaller follower payload is already packed.
+            '/compress', '0',
             '/silent', 'verbose'
         )
         $compilerProcess = Start-Process `
@@ -390,6 +511,21 @@ try {
     Copy-NewFile -Source $exePath -Destination (Join-Path $stagingRoot $exeName)
     Copy-NewFile -Source $readmeEnglish -Destination (Join-Path $stagingRoot 'README.md')
     Copy-NewFile -Source $readmeChinese -Destination (Join-Path $stagingRoot 'README_cn.md')
+    Copy-NewFile -Source $versionFile -Destination (Join-Path $stagingRoot 'version.txt')
+    Copy-NewFile -Source $followerNotice -Destination (Join-Path $stagingRoot 'follower_notices\THIRD_PARTY_NOTICES.txt')
+    Copy-NewFile -Source $followerSpecyLicense -Destination (Join-Path $stagingRoot 'follower_notices\LICENSE-Specy.txt')
+    foreach ($relative in $midiRuntimeFiles) {
+        Copy-NewFile -Source (Join-Path $MidiRuntimeDirectory $relative) `
+            -Destination (Join-Path $stagingRoot (Join-Path 'midi_runtime' $relative))
+    }
+    foreach ($relative in $uiRuntimeFiles) {
+        Copy-NewFile -Source (Join-Path $UiRuntimeDirectory $relative) `
+            -Destination (Join-Path $stagingRoot (Join-Path 'ui_runtime' $relative))
+    }
+    foreach ($relative in $webAssetFiles) {
+        Copy-NewFile -Source (Join-Path $domisoRoot "web\$relative") `
+            -Destination (Join-Path $stagingRoot (Join-Path 'web' $relative))
+    }
 
     foreach ($relative in $runtimeToolFiles) {
         Copy-NewFile `
@@ -405,10 +541,16 @@ try {
     $expectedEntries = @(
         $exeName,
         'README.md',
-        'README_cn.md'
+        'README_cn.md',
+        'version.txt',
+        'follower_notices/THIRD_PARTY_NOTICES.txt',
+        'follower_notices/LICENSE-Specy.txt'
     )
     $expectedEntries += $runtimeToolFiles | ForEach-Object { "tools/$($_.Replace('\', '/'))" }
     $expectedEntries += $orchestraFiles | ForEach-Object { "tools/domiso_orchestra/$($_.Replace('\', '/'))" }
+    $expectedEntries += $midiRuntimeFiles | ForEach-Object { "midi_runtime/$($_.Replace('\', '/'))" }
+    $expectedEntries += $uiRuntimeFiles | ForEach-Object { "ui_runtime/$($_.Replace('\', '/'))" }
+    $expectedEntries += $webAssetFiles | ForEach-Object { "web/$_" }
     $expectedEntries = @($expectedEntries | Sort-Object)
 
     $actualEntries = @(Get-RelativeFileList -Root $stagingRoot)
@@ -436,6 +578,36 @@ try {
         throw 'The staged executable hash differs from the standalone executable.'
     }
 
+    $payloadRecords = @(
+        foreach ($relative in $actualEntries) {
+            $payloadPath = Join-Path $stagingRoot $relative
+            [ordered]@{
+                path = $relative
+                size = (Get-Item -LiteralPath $payloadPath).Length
+                sha256 = Get-Sha256Hex -LiteralPath $payloadPath
+            }
+        }
+    )
+    $releaseManifest = [ordered]@{
+        format = 1
+        version = $Version
+        created_utc = [System.DateTime]::UtcNow.ToString('o')
+        entry = $exeName
+        files = $payloadRecords
+        embedded_follower = $hostManifest
+        source = [ordered]@{
+            ahk_sha256 = Get-Sha256Hex -LiteralPath $ahkSource
+            ensemble_model_sha256 = Get-Sha256Hex -LiteralPath $ensembleModelSource
+            calibration_ui_sha256 = Get-Sha256Hex -LiteralPath $calibrationSource
+            meta_sha256 = Get-Sha256Hex -LiteralPath $metaFile
+        }
+    }
+    [System.IO.File]::WriteAllText((Join-Path $stagingRoot 'build-manifest.json'),
+        ($releaseManifest | ConvertTo-Json -Depth 30), [System.Text.UTF8Encoding]::new($false))
+    $expectedEntries += 'build-manifest.json'
+    $expectedEntries = @($expectedEntries | Sort-Object)
+
+    if ($IncludeZip) {
     New-DeterministicZip -SourceDirectory $stagingRoot -DestinationZip $zipPath
 
     $archive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
@@ -484,15 +656,27 @@ try {
     Write-Output "ZIP: $zipPath"
     Write-Output "ZIP_SHA256: $zipHash"
     Write-Output "ZIP_EXE_SHA256: $embeddedExeHash"
-    Write-Output 'ZIP_CONTENTS:'
-    foreach ($entry in $zipContents) {
-        Write-Output ('{0,12}  {1}' -f $entry.Length, $entry.Path)
+    Write-Output "ZIP_FILES: $($zipContents.Count)"
+    Write-Output "MIDI_RUNTIME_FILES: $($midiRuntimeFiles.Count)"
+
     }
 
-    Remove-OwnedStagingDirectory `
-        -StagingDirectory $stagingRoot `
-        -DistDirectory $distRoot `
-        -ExpectedPrefix $stagingPrefix
+    # Publish only this newly created staging directory inside this exact dist.
+    $stageFull = [System.IO.Path]::GetFullPath($stagingRoot).TrimEnd('\')
+    $releaseFull = [System.IO.Path]::GetFullPath($releaseDirectory).TrimEnd('\')
+    $distPrefix = [System.IO.Path]::GetFullPath($distRoot).TrimEnd('\') + '\'
+    if (-not $stageFull.StartsWith($distPrefix, [System.StringComparison]::OrdinalIgnoreCase) -or
+        -not $releaseFull.StartsWith($distPrefix, [System.StringComparison]::OrdinalIgnoreCase) -or
+        -not [System.IO.Path]::GetFileName($stageFull).StartsWith($stagingPrefix, [System.StringComparison]::Ordinal) -or
+        [System.IO.Path]::GetFileName($releaseFull) -ne "Domiso_v$Version") {
+        throw 'Refusing to publish a release folder outside its verified staging/dist paths.'
+    }
+    [System.IO.Directory]::Move($stageFull, $releaseFull)
+    Write-Output "EXE: $exePath"
+    Write-Output "EXE_SHA256: $standaloneExeHash"
+    Write-Output "RELEASE_FOLDER: $releaseDirectory"
+    Write-Output "RELEASE_MANIFEST: $(Join-Path $releaseDirectory 'build-manifest.json')"
+    Write-Output "RELEASE_FILES: $($expectedEntries.Count)"
     $buildCompleted = $true
 }
 finally {

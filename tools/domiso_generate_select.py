@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import locale
 import os
+import runpy
 import subprocess
 import sys
 import time
@@ -101,6 +104,29 @@ def _run_cmd(cmd: List[str]) -> tuple[int, str, str]:
     return p.returncode, _decode_output(p.stdout), _decode_output(p.stderr)
 
 
+def _run_module(args: Sequence[str]) -> tuple[int, str, str]:
+    """Run an exporter inside the packaged MIDI engine, without Python installed."""
+    old_argv = sys.argv
+    stdout, stderr = io.StringIO(), io.StringIO()
+    code = 0
+    try:
+        sys.argv = list(args)
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            try:
+                runpy.run_module(Path(args[0]).stem, run_name="__main__", alter_sys=True)
+            except SystemExit as exc:
+                code = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+                if exc.code and not isinstance(exc.code, int):
+                    print(str(exc.code), file=sys.stderr)
+            except Exception:
+                import traceback
+                traceback.print_exc()
+                code = 1
+    finally:
+        sys.argv = old_argv
+    return code, stdout.getvalue(), stderr.getvalue()
+
+
 def _registry(tool_dir: str, input_midi: str, out_dir: str, report_dir: str) -> list[ScriptSpec]:
     def pipeline(script: str, name: str, target: str) -> ScriptSpec:
         return ScriptSpec(
@@ -194,14 +220,23 @@ def _collect_outputs(out_dir: str, input_midi: str, since: float) -> list[str]:
     if not root.exists():
         return []
     safe = _safe_stem(input_midi).lower()
+    # Exporters normalize spaces and invalid filename characters to hyphens.
+    # The source filename is not necessarily the actual output directory name.
+    from midi_to_domiso_dense3layer import normalize_output_base
+    normalized = normalize_output_base(Path(input_midi).stem)
     candidates: list[Path] = []
     song_dir = root / _safe_stem(input_midi)
     search_roots = [song_dir] if song_dir.exists() else []
+    normalized_dir = root / normalized
+    if normalized_dir.exists() and normalized_dir not in search_roots:
+        search_roots.append(normalized_dir)
     search_roots.append(root)
     seen: set[Path] = set()
     for base in search_roots:
         try:
-            iterator = base.rglob("*") if base == song_dir else base.glob(f"{safe}*")
+            iterator = base.rglob("*") if base != root else (
+                p for prefix in {safe, normalized} for p in base.glob(f"{prefix}*")
+            )
             for p in iterator:
                 if p in seen or not p.is_file():
                     continue
@@ -231,6 +266,7 @@ def main() -> None:
     ap.add_argument("--manifest-file", default="")
     ap.add_argument("--stop-on-error", action="store_true")
     ap.add_argument("--list-scripts", action="store_true")
+    ap.add_argument("--in-process", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
 
     tool_dir = os.path.dirname(os.path.abspath(__file__))
@@ -286,7 +322,7 @@ def main() -> None:
         print(f"[{i}/{len(specs)}] {spec.target}:{spec.name}")
         print(" ".join(cmd))
         before = time.time()
-        code, stdout, stderr = _run_cmd(cmd)
+        code, stdout, stderr = _run_module(spec.args) if args.in_process else _run_cmd(cmd)
         entry = {
             "index": i,
             "name": spec.name,

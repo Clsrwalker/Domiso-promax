@@ -1,4 +1,4 @@
-; Read-only score preparation for the experimental piano accompanist.
+; Read-only score preparation for TXT-guided melody following.
 ; This module copies the normal playback array and never writes back to it.
 
 ensemble_score_snapshot_refresh()
@@ -7,6 +7,7 @@ ensemble_score_snapshot_refresh()
 	global yihuan_play_time_scale, ensemble_active, ensemble_mode
 	global ensemble_score_events, ensemble_score_groups, ensemble_score_anchors
 	global ensemble_score_frames, ensemble_score_tempo_markers
+	global ensemble_score_prediction_groups, ensemble_score_prediction_role
 	global ensemble_score_ready, ensemble_score_duration_ms, ensemble_score_total_beats
 	global ensemble_score_snapshot_version
 
@@ -18,6 +19,8 @@ ensemble_score_snapshot_refresh()
 			if(!IsObject(sourceEvent) || !sourceEvent.HasKey("delay"))
 				continue
 			pitch := sourceEvent.HasKey("pitch") ? sourceEvent.pitch + 0 : 0
+			voiceMask := sourceEvent.HasKey("voiceMask")
+				? sourceEvent.voiceMask + 0 : 8
 			noteIndex := ensemble_score_note_index_from_pitch(pitch)
 			if(noteIndex < 0 && sourceEvent.HasKey("note"))
 				noteIndex := ensemble_score_note_index_from_key(sourceEvent.note)
@@ -29,7 +32,10 @@ ensemble_score_snapshot_refresh()
 				, "duration":durationMs, "note":noteIndex
 				, "pc":ensemble_score_note_pitch_class(noteIndex)
 				, "key":ensemble_score_key_for_note(noteIndex), "pitch":pitch
-				, "role":"unknown", "group":0, "beat":0.0
+				, "voiceMask":voiceMask
+				, "role":voiceMask & 1 ? "melody"
+					: (voiceMask & 6 ? "accompaniment" : "unknown")
+				, "group":0, "beat":0.0
 				, "durationBeats":0.0})
 		}
 	}
@@ -63,7 +69,24 @@ ensemble_score_snapshot_refresh()
 	}
 
 	groups := ensemble_score_build_groups(events)
-	anchors := ensemble_score_extract_melody(groups)
+	guideEvents := Array()
+	hasVoiceA := 0
+	For _, event in events
+	{
+		if(event.voiceMask & 1)
+		{
+			hasVoiceA := 1
+			guideEvents.Push(event)
+		}
+	}
+	if(hasVoiceA)
+	{
+		guideGroups := ensemble_score_build_groups(guideEvents)
+		anchors := ensemble_score_extract_melody(guideGroups)
+	}
+	else
+		anchors := Array()
+	predictionGroups := ensemble_score_build_prediction_groups(anchors)
 	durationMs := 0.0
 	For _, event in events
 		durationMs := Max(durationMs, event.time + event.duration)
@@ -77,16 +100,49 @@ ensemble_score_snapshot_refresh()
 	ensemble_score_anchors := anchors
 	ensemble_score_frames := frames
 	ensemble_score_tempo_markers := markers
+	ensemble_score_prediction_groups := predictionGroups
+	ensemble_score_prediction_role := hasVoiceA
+		? "Voice A melody guide" : "no Voice A guide; direct shadow"
 	ensemble_score_duration_ms := durationMs
 	ensemble_score_total_beats := totalBeats
-	ensemble_score_ready := events.Length() >= 4 && anchors.Length() >= 4
-		&& frames.Length() >= 1
+	ensemble_score_ready := hasVoiceA && events.Length() >= 4 && anchors.Length() >= 4
+		&& predictionGroups.Length() >= 4 && frames.Length() >= 1
 	if(ensemble_score_snapshot_version = "")
 		ensemble_score_snapshot_version := 0
 	ensemble_score_snapshot_version += 1
 	if(ensemble_active && ensemble_mode = "piano")
 		ensemble_score_follow_reset(A_TickCount)
 	return ensemble_score_ready
+}
+
+ensemble_score_build_prediction_groups(anchors)
+{
+	groups := Array()
+	For index, anchor in anchors
+	{
+		if(!anchor.reliable)
+			continue
+		nextGapMs := 0.0
+		nextIndex := index + 1
+		while(nextIndex <= anchors.Length())
+		{
+			if(anchors[nextIndex].reliable)
+			{
+				nextGapMs := Max(0.0, anchors[nextIndex].time - anchor.time)
+				break
+			}
+			nextIndex += 1
+		}
+		durationMs := anchor.HasKey("duration")
+			? Max(1.0, anchor.duration + 0.0) : 110.0
+		if(nextGapMs > 0)
+			durationMs := Min(durationMs, Max(55.0, nextGapMs * 0.72))
+		groups.Push({"time":anchor.time, "beat":anchor.beat
+			, "duration":Max(55.0, durationMs), "nextGap":nextGapMs
+			, "notes":[anchor.note]
+			, "optional":anchor.HasKey("optional") ? anchor.optional : 0})
+	}
+	return groups
 }
 
 ensemble_score_note_index_from_pitch(pitch)
@@ -344,6 +400,7 @@ ensemble_score_extract_melody(groups)
 		}
 		anchors.Push({"time":event.time, "beat":event.beat, "note":event.note
 			, "pc":event.pc, "durationBeats":event.durationBeats
+			, "duration":event.duration
 			, "optional":optional ? 1 : 0, "reliable":reliable ? 1 : 0
 			, "notes":groupNotes, "pcs":groupPcs
 			, "attackCount":group.events.Length(), "group":groupIndex})
@@ -581,10 +638,13 @@ ensemble_score_frame_at_beat(scoreBeat)
 ensemble_score_snapshot_summary()
 {
 	global ensemble_score_ready, ensemble_score_events, ensemble_score_anchors
-	global ensemble_score_total_beats
+	global ensemble_score_total_beats, ensemble_score_prediction_groups
+	global ensemble_score_prediction_role
 	if(!ensemble_score_ready)
-		return "no usable loaded score"
+		return "no usable Voice A guide; direct shadow remains available"
 	return ensemble_score_events.Length() " notes / "
 		. ensemble_score_anchors.Length() " follow anchors / "
+		. ensemble_score_prediction_groups.Length() " melody predictions / "
+		. ensemble_score_prediction_role " / "
 		. Round(ensemble_score_total_beats, 1) " beats"
 }

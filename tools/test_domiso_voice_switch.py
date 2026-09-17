@@ -145,6 +145,8 @@ def test_source_contract(repo: Path) -> None:
     gui = (repo / "Domiso" / "Gui.ahk").read_text(
         encoding="utf-8-sig", errors="strict"
     )
+    assert "#Include DesktopUI.ahk" in gui
+    gui += (repo / "Domiso" / "DesktopUI.ahk").read_text(encoding="utf-8-sig")
     required = [
         "voice_parse_line_marker(A_LoopField)",
         "voice_resolve_finalize()",
@@ -157,16 +159,19 @@ def test_source_contract(repo: Path) -> None:
         "voice_commit_pending()",
         'F6::\nvoice_toggle("F6")',
         '+F6::\nvoice_cycle_target("Shift+F6")',
-        "Return Voice to FULL before enabling Human Play",
         "Voice switch is for F9 score playback | F4 Stop",
         "func_voice_target_select:",
         "func_btn_voice_switch:",
     ]
+    assert "Return Voice to FULL before enabling Human Play" not in source
+    assert "Turn Human Play OFF before filtered Voice playback" not in source
+    assert "human_play_voice_changed()" in source
     for token in required:
         assert token in source, f"Missing source contract: {token}"
-    assert "F6 Voice" in gui
-    assert "Voice Target (Shift+F6)" in gui
-    assert "vvoice_target_select gfunc_voice_target_select" in gui
+    assert '"分声部 · " (mode="full" ? "关" : "开") "  F6"' in gui
+    assert "Shift+F6 切换目标声部" in gui
+    assert '"voice_target_select","主旋律 A|和声 B|低音 C|伴奏 B+C"' in gui
+    assert "gfunc_voice_target_select" in gui
     assert "hwndhBtnVoice gfunc_btn_voice_switch" in gui
     assert "voice_switch_update_button" in gui
     assert not re.search(r"(?m)^F6::Reload\s*$", source)

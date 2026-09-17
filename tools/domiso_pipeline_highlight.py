@@ -527,7 +527,7 @@ def next_script_output_path(out_dir: str, midi_base: str, script_name: str):
     return os.path.join(song_dir, f"{safe_base}_domiso_{script_name}_v{mx + 1}.txt")
 
 
-def convert_midi(input_midi: str, out_dir: str, profile_name: str):
+def convert_midi(input_midi: str, out_dir: str, profile_name: str, prepare_only: bool = False):
     p = PROFILES[profile_name]
     parsed = core.parse_midi(input_midi)
     tpb = parsed["tpb"]
@@ -567,6 +567,10 @@ def convert_midi(input_midi: str, out_dir: str, profile_name: str):
 
     tempo_steps_full = core.build_tempo_steps(tempos, tick_per_step)
     tempo_steps_frag = clip_and_stitch_tempo(tempo_steps_full, hook_ranges_step, gap_steps)
+    # Direct MIDI playback consumes the arrangement before score serialization.
+    if prepare_only:
+        return {"voices": {"A": seg_a, "B": seg_b, "C": seg_c}, "tempo_steps": tempo_steps_frag, "profile": profile_name}
+
     lines_a = core.serialize_voice(seg_a, tempo_steps_frag)
     lines_b = core.serialize_voice(seg_b, tempo_steps_frag)
     lines_c = core.serialize_voice(seg_c, tempo_steps_frag)

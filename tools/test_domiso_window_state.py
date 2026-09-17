@@ -33,7 +33,13 @@ def main() -> int:
         encoding="utf-8-sig", errors="strict"
     )
 
-    assert "Gui, main:New, -Caption -DPIScale -AlwaysOnTop" in gui
+    assert "#Include DesktopUI.ahk" in gui
+    desktop = (repo / "Domiso" / "DesktopUI.ahk").read_text(encoding="utf-8-sig")
+    creation = function_block(desktop, "desktop_create")
+    assert re.search(r"Gui, main:New,[^\n]*-AlwaysOnTop", creation)
+    assert "MonitorWorkArea" in creation
+    assert "(workH-24)/760" in creation
+    assert "desktop_layout(w,h)" in creation
 
     helper = function_block(source, "main_keep_non_topmost")
     restore = function_block(source, "txt_list_restore_main")

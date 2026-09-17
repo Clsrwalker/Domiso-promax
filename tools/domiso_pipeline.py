@@ -274,7 +274,7 @@ def evaluate_txt_playability(path: str):
     return {"notes": total, "playable": fit, "ratio": (fit / total * 100.0) if total else 0.0}
 
 
-def convert_midi(input_midi: str, out_dir: str, profile_name: str):
+def convert_midi(input_midi: str, out_dir: str, profile_name: str, prepare_only: bool = False):
     p = PROFILES[profile_name]
     parsed = core.parse_midi(input_midi)
     tpb = parsed["tpb"]
@@ -292,6 +292,10 @@ def convert_midi(input_midi: str, out_dir: str, profile_name: str):
     seg_b = core.intervals_to_segments(merged["B"], total_steps, "B")
     seg_c = core.intervals_to_segments(merged["C"], total_steps, "C")
     tempo_steps = core.build_tempo_steps(tempos, tick_per_step)
+    # Direct MIDI playback consumes the arrangement before score serialization.
+    if prepare_only:
+        return {"voices": {"A": seg_a, "B": seg_b, "C": seg_c}, "tempo_steps": tempo_steps, "profile": profile_name}
+
     lines_a = core.serialize_voice(seg_a, tempo_steps)
     lines_b = core.serialize_voice(seg_b, tempo_steps)
     lines_c = core.serialize_voice(seg_c, tempo_steps)

@@ -12,6 +12,8 @@
 **/target/
 **/.build/
 **/DerivedData/
+**/obj/
+*.pdb
 *.app/
 *.dSYM/
 
@@ -37,9 +39,12 @@
 *.safetensors
 *.onnx
 *.bin
+!Domiso/follower_runtime/models/*.onnx
 
 # Local generated/test workspaces
 artifacts/
+Domiso/follower_runtime/*.build-manifest.json
+Domiso/ui_runtime/build-manifest.json
 audio_pipeline_smoke/
 audio_pipeline_smoke_domiso/
 audio_pipeline_smoke_v2/

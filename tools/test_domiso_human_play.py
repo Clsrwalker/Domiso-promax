@@ -59,6 +59,8 @@ def test_source_contract(repo: Path) -> None:
     gui = (repo / "Domiso" / "Gui.ahk").read_text(
         encoding="utf-8-sig", errors="strict"
     )
+    assert "#Include DesktopUI.ahk" in gui
+    gui += (repo / "Domiso" / "DesktopUI.ahk").read_text(encoding="utf-8-sig")
     required = [
         'if(param=="--human-play-self-test")',
         "human_play_pending_array:=Array()",
@@ -77,15 +79,15 @@ def test_source_contract(repo: Path) -> None:
         "and human_play_pending_array.Length() == 0",
         "human_play_play_pending(deltaMS)",
         'F11::\nstruggle_toggle("F11")',
-        "Return Voice to FULL before enabling Human Play",
-        "Turn Human Play OFF before filtered Voice playback",
     ]
+    assert "Return Voice to FULL before enabling Human Play" not in source
+    assert "Turn Human Play OFF before filtered Voice playback" not in source
+    assert "human_play_voice_changed()" in source
     for token in required:
         assert token in source, f"Missing Human Play contract: {token}"
 
-    assert "F11 Human Play" in gui
-    assert "Human OFF  F11" in gui
-    assert "Human ON  F11" in gui
+    assert "hwndhBtnStruggle gfunc_btn_struggle" in gui
+    assert '"真人演奏 · " (struggle_enabled ? "开" : "关") "  F11"' in gui
     assert "Struggle ON  F11" not in gui
     assert "Struggle OFF  F11" not in gui
 

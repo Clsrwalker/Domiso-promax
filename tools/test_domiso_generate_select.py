@@ -152,7 +152,8 @@ def main() -> None:
     dist_module = load_generator(DIST_SOURCE)
     assert_registry(dist_module)
     ahk = AHK_SOURCE.read_text(encoding="utf-8-sig")
-    assert "python -X utf8 " in ahk
+    assert "midi_worker_launch" in ahk and "--generate-log" in ahk
+    assert "A_ComSpec" not in ahk and "taskkill" not in ahk
     print("PASS: Genshin ensemble A/B generator is registered")
     print("PASS: progress JSON retries Windows locks and remains non-fatal")
     print("PASS: UTF-8 conversion logging contract")

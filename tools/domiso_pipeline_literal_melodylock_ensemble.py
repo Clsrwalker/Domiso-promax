@@ -144,6 +144,7 @@ def build_ensemble_parts(
     input_midi: Path,
     profile_name: str,
     support_max_poly_arg: int,
+    prepare_only: bool = False,
 ) -> dict[str, object]:
     profile = melodylock.PROFILES[profile_name]
     parsed = core.parse_midi(str(input_midi))
@@ -193,6 +194,8 @@ def build_ensemble_parts(
         total_steps,
         support_max_poly,
     )
+    if prepare_only:
+        return {"voices": {"A": seg_a, "B": seg_b}, "tempo_steps": tempo_steps, "profile": profile_name}
     lines_a = core.serialize_voice(seg_a, tempo_steps)
     lines_b = core.serialize_voice(seg_b, tempo_steps)
 
