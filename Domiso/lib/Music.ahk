@@ -50,10 +50,10 @@ Esc::ExitApp
 
 class NotePlayer
 {
-    __New()
+    __New(OutputDevice := "")
     {
 		try {
-        	this.Device := new MIDIOutputDevice
+        	this.Device := IsObject(OutputDevice) ? OutputDevice : new MIDIOutputDevice
         	this.Device.SetVolume(100)
 		} catch {
 			this.Device := 0
@@ -70,6 +70,8 @@ class NotePlayer
         this.LastPosition := 0
         this.PlayStartTick := 0
         this.SequenceOffsets := []
+        this.ActiveNotes := {}
+        this.CurrentActionOffset := 0
     }
 
     Instrument(Sound)
@@ -130,16 +132,25 @@ class NotePlayer
 
     BuildSequence()
     {
-        ;insert the ending delay if necessary
-        If !this.Timeline.HasKey(this.Offset)
-            this.Timeline[this.Offset] := []
+        ; Timeline keys must stay integral. A fractional key becomes a string
+        ; key in AHK and sorts after integer note-offs, even when it is earlier.
+        endingOffset := Max(0, Round(this.Offset))
+        For ExistingOffset In this.Timeline
+            endingOffset := Max(endingOffset, Round(ExistingOffset))
+        If !this.Timeline.HasKey(endingOffset)
+            this.Timeline[endingOffset] := []
 
         ;convert the timeline into a set of actions
         this.Sequence := [], PreviousOffset := 0
         this.SequenceOffsets := []
         For Offset, Actions In this.Timeline
         {
-            CurrentActions := ObjClone(Actions)
+            ; Release before attack at the same tick, including after a seek.
+            CurrentActions := []
+            For _, actionType in ["Instrument", "NoteOff", "NoteOn"]
+                For _, Action in Actions
+                    If Action.Type = actionType
+                        CurrentActions.Push(Action)
             CurrentActions.Insert(1,Offset - PreviousOffset)
             PreviousOffset := Offset
             this.Sequence.Insert(CurrentActions)
@@ -151,32 +162,70 @@ class NotePlayer
 
     ApplyStateAt(Offset)
     {
-        this.ActiveNotes := []
-        currentSound := this.Device.Sound
+        this.ActiveNotes := {}
+        this.CurrentSound := this.Device.Sound
         Loop, % this.SequenceOffsets.MaxIndex()
         {
             absOffset := this.SequenceOffsets[A_Index]
-            if absOffset > Offset
+            if (absOffset > Offset)
                 break
+            this.CurrentActionOffset := absOffset
             For Index, Action In this.Sequence[A_Index]
             {
                 If Index != 1
-                {
-                    If Action.Type = "Instrument"
-                        currentSound := Action.Sound
-                    Else If Action.Type = "NoteOn"
-                        this.ActiveNotes[Action.Index] := Action.Velocity
-                    Else If Action.Type = "NoteOff"
-                        this.ActiveNotes.Remove(Action.Index, "")
-                }
+                    this.ApplyAction(Action, 0)
             }
         }
-        this.Device.Sound := currentSound
-        For Index, Velocity in this.ActiveNotes
+        this.Device.Sound := this.CurrentSound
+        For Index, Owner in this.ActiveNotes
+            this.Device.NoteOn(Index, Owner.velocity)
+        Return, this
+    }
+
+    ApplyAction(Action, SendOutput := 1)
+    {
+        If Action.Type = "Instrument"
         {
-            this.Device.NoteOn(Index, Velocity)
-            this.ActiveNotes[Index] := 1
+            this.CurrentSound := Action.Sound
+            If SendOutput
+                this.Device.Sound := Action.Sound
         }
+        Else If Action.Type = "NoteOn"
+        {
+            Owner := this.ActiveNotes.HasKey(Action.Index) ? this.ActiveNotes[Action.Index]
+                : {count:0, velocity:Action.Velocity, onset:-1}
+            ; Keep one physical MIDI voice per pitch, with independent logical
+            ; intervals. A later overlapping attack rearticulates that voice.
+            If (SendOutput && (!Owner.count || Owner.onset != this.CurrentActionOffset))
+            {
+                If Owner.count
+                    this.Device.NoteOff(Action.Index, 0)
+                this.Device.NoteOn(Action.Index, Action.Velocity)
+            }
+            Owner.count += 1
+            Owner.velocity := Action.Velocity
+            Owner.onset := this.CurrentActionOffset
+            this.ActiveNotes[Action.Index] := Owner
+        }
+        Else If (Action.Type = "NoteOff" && this.ActiveNotes.HasKey(Action.Index))
+        {
+            Owner := this.ActiveNotes[Action.Index]
+            Owner.count -= 1
+            If (Owner.count <= 0)
+            {
+                If SendOutput
+                    this.Device.NoteOff(Action.Index, Action.Velocity)
+                this.ActiveNotes.Delete(Action.Index)
+            }
+        }
+        Return, this
+    }
+
+    ReleaseActiveNotes()
+    {
+        For Index In this.ActiveNotes
+            this.Device.NoteOff(Index, 100)
+        this.ActiveNotes := {}
         Return, this
     }
 
@@ -237,18 +286,15 @@ class NotePlayer
 
     Stop()
     {
-        If !this.Playing
-            Return, this
-
-        this.LastPosition := this.GetPosition()
-
-        ;clean up timers
-        If !DllCall("KillTimer","UPtr",0,"UPtr",this.hTimer)
-            throw Exception("Could not destroy update timer.")
-
-        ;turn off any active notes
-        For Index In this.ActiveNotes
-            this.Device.NoteOff(Index,100)
+        If this.Playing
+            this.LastPosition := this.GetPosition()
+        ; Stop is idempotent, including completion, seek, and partial startup.
+        If this.hTimer
+        {
+            DllCall("KillTimer","UPtr",0,"UPtr",this.hTimer)
+            this.hTimer := 0
+        }
+        this.ReleaseActiveNotes()
         this.Playing := False
         Return, this
     }
@@ -284,29 +330,23 @@ class NotePlayer
     {
         NotePlayer := Object(A_EventInfo) ;retrieve the note player object
 
+        ; KillTimer can leave an already queued WM_TIMER. A stopped player or
+        ; a callback from an earlier timer must never emit another note.
+        ; The method's implicit this consumes hwnd; y is the TIMERPROC idEvent.
+        If (!NotePlayer.Playing || !NotePlayer.hTimer || (y && y != NotePlayer.hTimer))
+            Return
+
         ;remove the currently active timer
-        If !DllCall("KillTimer","UPtr",0,"UPtr",NotePlayer.hTimer)
-            throw Exception("Could not destroy update timer.")
+        DllCall("KillTimer","UPtr",0,"UPtr",NotePlayer.hTimer)
+        NotePlayer.hTimer := 0
 
         ;execute the set of actions
         NotePlayer.LastPosition := NotePlayer.SequenceOffsets[NotePlayer.Index]
+        NotePlayer.CurrentActionOffset := NotePlayer.LastPosition
         For Index, Action In NotePlayer.Sequence[NotePlayer.Index] ;perform the current action set
         {
             If Index != 1 ;skip over the first field, which is the time offset
-            {
-                If Action.Type = "Instrument" ;instrument change
-                    NotePlayer.Device.Sound := Action.Sound
-                Else If Action.Type = "NoteOn" ;note on action
-                {
-                    NotePlayer.Device.NoteOn(Action.Index,Action.Velocity)
-                    NotePlayer.ActiveNotes[Action.Index] := 1
-                }
-                Else If Action.Type = "NoteOff" ;note off action
-                {
-                    NotePlayer.Device.NoteOff(Action.Index,Action.Velocity)
-                    NotePlayer.ActiveNotes.Remove(Action.Index,"")
-                }
-            }
+                NotePlayer.ApplyAction(Action)
         }
 
         If (NotePlayer.Index < ObjMaxIndex(NotePlayer.Sequence)) ;set the next timer if available
@@ -324,8 +364,7 @@ class NotePlayer
         Else ;stop playing
         {
             ;turn off any active notes
-            For Index In NotePlayer.ActiveNotes
-                NotePlayer.Device.NoteOff(Index,100)
+            NotePlayer.ReleaseActiveNotes()
             NotePlayer.Playing := False
             NotePlayer.LastPosition := NotePlayer.Duration
         }

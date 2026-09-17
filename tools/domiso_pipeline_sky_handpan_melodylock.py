@@ -1389,6 +1389,7 @@ def run(
     blend_lead_tracks: bool = False,
     arrangement_style: str = "short",
     ensemble_style: str = "off",
+    prepare_only: bool = False,
 ) -> tuple[Path, Path, dict[str, object]]:
     parsed = core.parse_midi(str(input_midi))
     if not parsed["notes"]:
@@ -1457,6 +1458,13 @@ def run(
     tempos = mapping["tempos"]
     duration_s = core.tick_to_seconds(parsed["max_tick"], tempos, parsed["tpb"])
     initial_bpm = int(round(tempos[0][1])) if tempos else 120
+    if prepare_only:
+        return {
+            "voices": {"A": base.intervals_to_segments_limited(intervals, total_steps, max_poly)},
+            "tempo_steps": mapping["tempo_steps"],
+            "profile": style,
+            "layout": "sky_handpan8",
+        }
     txt_path, report_path, version = next_output_paths(out_dir, input_midi.stem)
     text = render_text(
         title=f"{input_midi.stem} sky8 handpan melodylock v{version}",

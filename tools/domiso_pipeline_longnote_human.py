@@ -529,6 +529,7 @@ def convert_midi(
     human_pickup_ratio: float | None = None,
     melody_breath_every: int | None = None,
     melody_breath_gap: int | None = None,
+    prepare_only: bool = False,
 ):
     p = PROFILES[profile_name]
     human_delay_steps = p.human_delay_steps if human_delay_steps is None else max(0, int(human_delay_steps))
@@ -577,6 +578,10 @@ def convert_midi(
     seg_b = intervals_to_segments_limited(merged["B"], total_steps, p.b_max_poly)
     seg_c = intervals_to_segments_limited(merged["C"], total_steps, p.c_max_poly)
     tempo_steps = core.build_tempo_steps(tempos, tick_per_step)
+    # Direct MIDI playback consumes the arrangement before score serialization.
+    if prepare_only:
+        return {"voices": {"A": seg_a, "B": seg_b, "C": seg_c}, "tempo_steps": tempo_steps, "profile": profile_name}
+
     lines_a = core.serialize_voice(seg_a, tempo_steps)
     lines_b = core.serialize_voice(seg_b, tempo_steps)
     lines_c = core.serialize_voice(seg_c, tempo_steps)

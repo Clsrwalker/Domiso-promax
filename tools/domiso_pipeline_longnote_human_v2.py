@@ -1015,6 +1015,7 @@ def convert_midi(
     human_pickup_ratio: float | None = None,
     melody_breath_every: int | None = None,
     melody_breath_gap: int | None = None,
+    prepare_only: bool = False,
 ):
     p = PROFILES[profile_name]
     mode = (human_mode or "sad").lower()
@@ -1161,6 +1162,10 @@ def convert_midi(
     if humanize:
         phrase_ranges = build_phrase_ranges(merged["A"])
         tempo_steps = build_rubato_tempo_steps(tempo_steps, phrase_ranges, rubato_depth)
+    # Direct MIDI playback consumes the arrangement before score serialization.
+    if prepare_only:
+        return {"voices": {"A": seg_a, "B": seg_b, "C": seg_c}, "tempo_steps": tempo_steps, "profile": profile_name}
+
     lines_a = core.serialize_voice(seg_a, tempo_steps)
     lines_b = core.serialize_voice(seg_b, tempo_steps)
     lines_c = core.serialize_voice(seg_c, tempo_steps)

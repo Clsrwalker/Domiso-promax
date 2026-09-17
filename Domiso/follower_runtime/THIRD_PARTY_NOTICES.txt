@@ -1,0 +1,44 @@
+Domiso F4 ML follower third-party notices
+
+Model training and bundled acoustic reference samples
+-----------------------------------------------------
+Specy/genshin-music, Copyright (c) 2021 Specy
+https://github.com/Specy/genshin-music
+License: MIT. The release contains trained model weights and
+follower_assets/acoustic_templates.npz, which includes spectral templates and
+resampled reference waveforms derived from63 source instrument samples.
+Original MP3 containers are not bundled. The complete upstream MIT license is
+included as follower_assets/LICENSE-Specy.txt and in the release notices.
+
+ONNX Runtime 1.23.2
+-------------------
+Copyright (c) Microsoft Corporation
+https://github.com/microsoft/onnxruntime
+License: MIT
+
+NumPy 2.3.5
+-----------
+Copyright (c) 2005-2025, NumPy Developers
+https://numpy.org
+License: BSD-3-Clause (with separately licensed bundled components)
+
+SciPy 1.17.1
+------------
+Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.
+https://scipy.org
+License: BSD-3-Clause (with separately licensed bundled components).
+Used to read calibration WAV recordings. Installed package metadata and license
+texts for SciPy, NumPy, ONNX Runtime and PyAudioWPatch accompany the frozen host.
+
+PyAudioWPatch 0.2.12.7
+----------------------
+https://github.com/s0d3s/PyAudioWPatch
+License: Apache-2.0
+
+PyInstaller 6.19.0
+------------------
+https://pyinstaller.org
+License: GPL-2.0-or-later with the PyInstaller bootloader exception.
+
+Full license texts and component-specific notices are available at the linked
+upstream projects. This notice is embedded with the standalone follower host.

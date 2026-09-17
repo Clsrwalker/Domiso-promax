@@ -118,7 +118,9 @@ def parse_midi(path: str):
     if not tempos:
         tempos = [(0, 120.0)]
     if tempos[0][0] != 0:
-        tempos.insert(0, (0, tempos[0][1]))
+        # Standard MIDI defaults to 500,000 microseconds/beat before the first
+        # Set Tempo message; a later tempo must not be applied retroactively.
+        tempos.insert(0, (0, 120.0))
 
     time_sigs = dedupe(time_sigs)
     if not time_sigs:
@@ -677,7 +679,7 @@ def lint_domiso_text(text: str):
     return issues
 
 
-def run(input_midi: str, out_dir: str):
+def run(input_midi: str, out_dir: str, prepare_only: bool = False):
     parsed = parse_midi(input_midi)
     tpb = parsed["tpb"]
     notes = parsed["notes"]
@@ -705,6 +707,10 @@ def run(input_midi: str, out_dir: str):
     seg_a = intervals_to_segments(merged["A"], total_steps, "A")
     seg_b = intervals_to_segments(merged["B"], total_steps, "B")
     seg_c = intervals_to_segments(merged["C"], total_steps, "C")
+
+    # Direct MIDI playback consumes the arrangement before score serialization.
+    if prepare_only:
+        return {"voices": {"A": seg_a, "B": seg_b, "C": seg_c}, "tempo_steps": tempo_steps, "profile": "dense3layer"}
 
     lines_a = serialize_voice(seg_a, tempo_steps)
     lines_b = serialize_voice(seg_b, tempo_steps)

@@ -1,4 +1,4 @@
-
+﻿
 ; 检查文本是否包含明文信息分段
 Encrypt_dms_valid(v)
 {
@@ -102,7 +102,7 @@ dms_parser(v)
 }
 
 ; 加密
-Encrypt_dms_enc(v)
+Encrypt_dms_enc(v, outputPath := "")
 {
 	filehead:=[0x80, 0xFE, 0x64, 0x6F, 0x6D, 0x69, 0x73, 0x6F]
 	head:=""
@@ -131,6 +131,11 @@ Encrypt_dms_enc(v)
 	}
 	plainLen := VarSetCapacity(plaintext, -1)
 	cipherLen := VarSetCapacity(ciphertext, -1)
+	if(plainLen>65535 || cipherLen>65535)
+	{
+		MsgBox, 0x41010, 无法导出, 公开说明或乐谱正文超出 DMS 格式容量，请缩短后再导出。
+		return ""
+	}
 
 	; Put明文段raw长度
 	NumPut(plainLen, head, 12, "UShort")
@@ -182,9 +187,19 @@ Encrypt_dms_enc(v)
 	{
 		NumPut(NumGet(ciphertext, A_Index-1, "UChar"), output, head_len+plainLen+A_Index-1, "UChar")
 	}
-	filename:="DoMiSoCipher_" A_Now ".dms"
+	filename:=outputPath!="" ? outputPath : "DoMiSoCipher_" A_Now ".dms"
 	File := FileOpen(filename, "w", "UTF-8-RAW")
-	File.RawWrite(output, output_len)
+	if(!IsObject(File))
+	{
+		MsgBox, 0x41010, 无法导出, 无法写入所选文件，请检查目录和权限。
+		return ""
+	}
+	written := File.RawWrite(output, output_len)
 	File.Close()
+	if(written!=output_len)
+	{
+		MsgBox, 0x41010, 无法导出, 文件未能完整写入，请检查磁盘空间后重试。
+		return ""
+	}
 	Return filename
 }

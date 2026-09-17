@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 from __future__ import annotations
 
 import argparse
@@ -734,7 +734,7 @@ def write_report(path: str, input_midi: str, metrics: dict, profile: str, reason
         f.write("\n".join(lines))
 
 
-def convert_midi(input_midi: str, out_dir: str, profile_name: str) -> dict:
+def convert_midi(input_midi: str, out_dir: str, profile_name: str, prepare_only: bool = False) -> dict:
     p = PROFILES[profile_name]
     parsed = core.parse_midi(input_midi)
     tpb = parsed["tpb"]
@@ -769,6 +769,10 @@ def convert_midi(input_midi: str, out_dir: str, profile_name: str) -> dict:
     seg_c = base.intervals_to_segments_limited(merged["C"], total_steps, p.c_max_poly)
 
     tempo_steps = core.build_tempo_steps(tempos, tick_per_step)
+    # Direct MIDI playback consumes the arrangement before score serialization.
+    if prepare_only:
+        return {"voices": {"A": seg_a, "B": seg_b, "C": seg_c}, "tempo_steps": tempo_steps, "profile": profile_name}
+
     lines_a = serialize_voice_yihuan(seg_a, tempo_steps)
     lines_b = serialize_voice_yihuan(seg_b, tempo_steps)
     lines_c = serialize_voice_yihuan(seg_c, tempo_steps)

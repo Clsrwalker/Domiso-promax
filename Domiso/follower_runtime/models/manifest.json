@@ -1,0 +1,74 @@
+{
+  "format": 1,
+  "sample_rate": 16000,
+  "hop_samples": 160,
+  "window_samples": 640,
+  "fft_size": 1024,
+  "mel_bins": 80,
+  "feature_dim": 124,
+  "note_count": 21,
+  "instruments": [
+    "HarmonicKey",
+    "LeapingSpiritPiano",
+    "Lyre"
+  ],
+  "models": {
+    "HarmonicKey": {
+      "file": "HarmonicKey.onnx",
+      "sha256": "dd99e7462e697d57810bf19a56317bdbf109abf067aaa97c08eaa3b3d1cb3e3a",
+      "threshold": 0.5,
+      "hidden_layers": 2,
+      "hidden_dim": 128,
+      "checkpoint_epoch": 44,
+      "validation": {
+        "loss": 0.4812119390283312,
+        "event_threshold": 0.5,
+        "event_precision": 0.7834423640875253,
+        "event_recall": 0.8265111851499286,
+        "event_f1": 0.8044006948465547,
+        "instrument_accuracy": 1.0,
+        "tp": 3473,
+        "fp": 960,
+        "fn": 729
+      }
+    },
+    "LeapingSpiritPiano": {
+      "file": "LeapingSpiritPiano.onnx",
+      "sha256": "02fe39949ce2df327ccf9b69fed9ed62bc9ea8d337e1ea7bff6c812d39fe26e2",
+      "threshold": 0.5,
+      "hidden_layers": 2,
+      "hidden_dim": 128,
+      "checkpoint_epoch": 43,
+      "validation": {
+        "loss": 0.3421965113707951,
+        "event_threshold": 0.5,
+        "event_precision": 0.8368339597612204,
+        "event_recall": 0.9007615421227987,
+        "event_f1": 0.8676217765042981,
+        "instrument_accuracy": 1.0,
+        "tp": 3785,
+        "fp": 738,
+        "fn": 417
+      }
+    },
+    "Lyre": {
+      "file": "Lyre.onnx",
+      "sha256": "5fa1bbe196a6066779fdf16c5e3bf51a5ca7f7d60e43e2eeea34a500dfce072e",
+      "threshold": 0.5,
+      "hidden_layers": 2,
+      "hidden_dim": 128,
+      "checkpoint_epoch": 40,
+      "validation": {
+        "loss": 0.2786793038249016,
+        "event_threshold": 0.5,
+        "event_precision": 0.9121557454890789,
+        "event_recall": 0.91432651118515,
+        "event_f1": 0.9132398383646303,
+        "instrument_accuracy": 1.0,
+        "tp": 3842,
+        "fp": 370,
+        "fn": 360
+      }
+    }
+  }
+}
