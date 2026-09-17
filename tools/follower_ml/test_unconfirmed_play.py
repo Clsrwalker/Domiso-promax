@@ -68,7 +68,7 @@ def replay(bank, model, audio, own_instrument, commands=(), feedback=False, rend
 def run():
     root = Path(__file__).resolve().parents[2]
     bank = TemplateBank.load(root / "artifacts/f4-optimization-20260915/acoustic_templates.npz")
-    manifest = root / "Domiso/follower_runtime/models/manifest.json"
+    manifest = root / "Lyrio/follower_runtime/models/manifest.json"
     rows = []
     for instrument, name in enumerate(INSTRUMENTS):
         model = load_runtime_manifest(manifest, name)

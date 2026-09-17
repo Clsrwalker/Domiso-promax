@@ -213,7 +213,7 @@ def main() -> int:
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    paths = [ROOT / "Domiso" / name for name in ("EnsembleModel.ahk", "EnsembleFollow.ahk", "F4Memory.ahk")]
+    paths = [ROOT / "Lyrio" / name for name in ("EnsembleModel.ahk", "EnsembleFollow.ahk", "F4Memory.ahk")]
     available = {}
     for path in paths:
         available.update(functions(path.read_text(encoding="utf-8-sig")))
@@ -230,10 +230,10 @@ def main() -> int:
     for name, message in messages.items():
         harness = harness.replace("__" + name.upper() + "__", message.replace('"', '""'))
     (out / "harness.ahk").write_text(harness, encoding="utf-8-sig")
-    with tempfile.TemporaryDirectory(prefix="domiso-f4-status-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="lyrio-f4-status-") as tmp:
         script = Path(tmp) / "test.ahk"
         script.write_text(harness, encoding="utf-8-sig")
-        result = subprocess.run([str(ROOT / "Domiso/ahk_compiler/AutoHotkeyU64.exe"),
+        result = subprocess.run([str(ROOT / "Lyrio/ahk_compiler/AutoHotkeyU64.exe"),
                                  "/ErrorStdOut", str(script)], cwd=tmp,
                                 capture_output=True, text=True, encoding="utf-8",
                                 errors="replace", timeout=20)

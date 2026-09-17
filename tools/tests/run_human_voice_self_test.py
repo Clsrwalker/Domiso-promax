@@ -46,18 +46,18 @@ ROOT_FUNCTIONS += ["queue_game_note", "midi_direct_apply_events", "genshin_array
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, default=ROOT / "artifacts" / "human-voice-native-test")
-    parser.add_argument("--source-dir", type=Path, default=ROOT / "Domiso",
+    parser.add_argument("--source-dir", type=Path, default=ROOT / "Lyrio",
                         help="Production source snapshot to exercise (defaults to current source)")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     sources = {name: (args.source_dir / name).read_text(encoding="utf-8-sig")
-               for name in ("DoMiSo.ahk", "GameProfiles.ahk", "EnsembleScore.ahk", "MidiDirect.ahk", "HumanPerformance.ahk", "HumanPlayback.ahk")}
+               for name in ("Lyrio.ahk", "GameProfiles.ahk", "EnsembleScore.ahk", "MidiDirect.ahk", "HumanPerformance.ahk", "HumanPlayback.ahk")}
     available = {}
     for source in sources.values():
         available.update(functions(source))
-    labels = [label_block(sources["DoMiSo.ahk"], "genshin_main", r"^GuiDropFiles\("),
-              label_block(sources["DoMiSo.ahk"], "func_btn_listen_stop", r"^func_btn_listen:")]
+    labels = [label_block(sources["Lyrio.ahk"], "genshin_main", r"^GuiDropFiles\("),
+              label_block(sources["Lyrio.ahk"], "func_btn_listen_stop", r"^func_btn_listen:")]
     pending = list(ROOT_FUNCTIONS)
     pending.extend(name for name in available if name.startswith("human_model_"))
     pending.extend(name for name in available if name.startswith("human_performance_"))
@@ -95,10 +95,10 @@ def main() -> int:
     template = template.replace("__ACTUAL_LABELS__", "\n\n".join(isolated(code) for code in labels))
     (out / "harness-snapshot.ahk").write_text(template, encoding="utf-8-sig")
     (out / "result.json").write_text(json.dumps({"passed": False, "state": "running"}), encoding="utf-8")
-    with tempfile.TemporaryDirectory(prefix="domiso-human-voice-test-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="lyrio-human-voice-test-") as temporary:
         script = Path(temporary) / "test.ahk"
         script.write_text(template, encoding="utf-8-sig")
-        command = [str(ROOT / "Domiso/ahk_compiler/AutoHotkeyU64.exe"), "/ErrorStdOut", str(script)]
+        command = [str(ROOT / "Lyrio/ahk_compiler/AutoHotkeyU64.exe"), "/ErrorStdOut", str(script)]
         try:
             result = subprocess.run(command, cwd=temporary, capture_output=True, text=True,
                                     encoding="utf-8", errors="replace", timeout=40)

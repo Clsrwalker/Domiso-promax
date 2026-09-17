@@ -448,7 +448,7 @@ class CausalEventDecoder:
         armed_at_frame_start = self.armed.copy()
         for note, probability in enumerate(probabilities):
             if suppressed is not None and suppressed[note]:
-                # A key Domiso just sent will re-enter WASAPI as game audio.
+                # A key Lyrio just sent will re-enter WASAPI as game audio.
                 # Disarm it here, before event creation, so the tail cannot
                 # recursively turn one followed note into repeated key presses.
                 self.armed[note] = False
@@ -1322,7 +1322,7 @@ def run_loopback(model: RuntimeModel, reporter: UdpReporter, device_index: int |
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Domiso F4 causal follower runtime")
+    parser = argparse.ArgumentParser(description="Lyrio F4 causal follower runtime")
     parser.add_argument("--manifest", type=Path, default=None)
     parser.add_argument("--instrument", choices=INSTRUMENTS, required=True)
     parser.add_argument("--port", type=int, required=True)

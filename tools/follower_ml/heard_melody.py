@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import queue
 import sqlite3
 import threading
@@ -89,7 +90,7 @@ class HeardMelodyMemory:
         if self.path is not None:
             self._load()
             if not self.last_error:
-                self._writer = threading.Thread(target=self._write_loop, name="DomisoMelodyMemory", daemon=True)
+                self._writer = threading.Thread(target=self._write_loop, name="LyrioMelodyMemory", daemon=True)
                 self._writer.start()
         self._reindex()
         self._clear_state()
@@ -102,6 +103,7 @@ class HeardMelodyMemory:
     def _load(self) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._migrate_legacy_memory()
             with closing(self._connect()) as connection, connection:
                 connection.execute("CREATE TABLE IF NOT EXISTS metadata (version INTEGER NOT NULL)")
                 versions = connection.execute("SELECT version FROM metadata").fetchall()
@@ -117,6 +119,37 @@ class HeardMelodyMemory:
                     self._phrases[record.identity] = record
         except (OSError, sqlite3.Error, ValueError, TypeError, json.JSONDecodeError) as exc:
             self.last_error = "旋律记忆读取失败：" + str(exc)
+
+    def _migrate_legacy_memory(self) -> None:
+        """One-time read-only SQLite snapshot, including committed legacy WAL data.
+
+        Only the canonical production path qualifies. Tests and caller-selected
+        databases never silently import the user's library. Existing Lyrio data
+        always wins; no legacy file is deleted or changed by this migration.
+        """
+        local = os.environ.get("LOCALAPPDATA", "")
+        if not local or not Path(local).is_absolute() or self.path.exists():
+            return
+        target = Path(local) / "Lyrio/F4/heard-melodies.sqlite3"
+        legacy = Path(local) / "Domiso/F4/heard-melodies.sqlite3"
+        if self.path.resolve() != target.resolve() or not legacy.is_file():
+            return
+        temporary = target.with_name(".memory-migration-" + uuid.uuid4().hex + ".sqlite3")
+        try:
+            with closing(sqlite3.connect(legacy.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as source:
+                if source.execute("SELECT version FROM metadata").fetchall() != [(1,)]:
+                    raise ValueError("unsupported legacy melody-memory version")
+                with closing(sqlite3.connect(temporary)) as destination:
+                    source.backup(destination)
+                    if destination.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                        raise ValueError("legacy melody-memory integrity check failed")
+            # Windows rename refuses an existing destination, including a race.
+            try:
+                temporary.rename(target)
+            except FileExistsError:
+                pass
+        finally:
+            temporary.unlink(missing_ok=True)
 
     @classmethod
     def _validated(cls, identity, notes, times, created) -> _Phrase:

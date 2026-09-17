@@ -45,7 +45,7 @@ assert(midi_direct_notes.Length()=4 && midi_direct_tempos.Length()=2, "all note 
 FileRead, good, valid.events
 good := StrReplace(good, "`r")
 
-bad := StrReplace(good, "DOMISO_EVENTS`t1", "DOMISO_EVENTS`t1junk")
+bad := StrReplace(good, "LYRIO_EVENTS`t1", "LYRIO_EVENTS`t1junk")
 assert_rejected(bad, "header suffix rejected")
 bad := StrReplace(good, "NOTE`t0.000`t1000.500`t60`t90`tA", "NOTE`tjunk`t1000.500`t60`t90`tA")
 assert_rejected(bad, "non-numeric note onset rejected")
@@ -123,7 +123,7 @@ Gosub, func_hotkey_play
 assert(isBtn1Playing && !isBtn1Paused && genshin_pressed_p=1, "F9 starts ready MIDI at beginning")
 assert(!isBtn2Paused && !isBtn2Playing, "F9 clears paused Listen state")
 assert(sink.Length()=0, "F9 preparation sends no keys before scheduling")
-domiso_active_hwnd := WinExist("A")
+lyrio_active_hwnd := WinExist("A")
 live_playhead_ms := 0, live_last_tick_ms := genshin_now_ms()+100000
 Gosub, genshin_main
 assert(sink_count("down")=1 && genshin_pressed_p=2, "actual scheduler emits first native note through fake sink")
@@ -443,7 +443,7 @@ if(test_engine!="")
 	assert(midi_direct_status="ready", "switched game completes and validates")
 	current_game := "genshin", midi_direct_current_recipe := "original"
 	test_phase("corrupt cache lifecycle")
-	file := FileOpen(firstCache,"w","UTF-8"), file.Write("DOMISO_EVENTS`t1`n"), file.Close()
+	file := FileOpen(firstCache,"w","UTF-8"), file.Write("LYRIO_EVENTS`t1`n"), file.Close()
 	assert(midi_direct_start() && IsObject(midi_direct_job), "corrupt cached artifact triggers preparation")
 	wait_native_job()
 	assert(midi_direct_status="ready" && midi_direct_read_events(firstCache), "corrupt cache rebuilt from actual MIDI")

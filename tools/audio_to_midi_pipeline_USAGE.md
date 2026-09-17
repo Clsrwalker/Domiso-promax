@@ -7,19 +7,19 @@ This pipeline is designed for pop-song style audio:
 1. `Demucs` separates the mix into stems.
 2. `basic-pitch` transcribes selected stems to MIDI with tuned presets.
 3. The generated MIDIs can be merged.
-4. The merged or per-stem MIDI can optionally be sent to `domiso_generate_all.py`.
+4. The merged or per-stem MIDI can optionally be sent to `lyrio_generate_all.py`.
 
 The workflow is intentionally stage-based, because `mp3 -> MIDI` on CPU can take a long time.
 
 ## Main Script
 
-`d:\domiso\tools\audio_to_midi_pipeline.py`
+`d:\lyrio\tools\audio_to_midi_pipeline.py`
 
 ## Default Cache
 
 Demucs model cache is shared here:
 
-`d:\domiso\third_party\demucs_cache\torch`
+`d:\lyrio\third_party\demucs_cache\torch`
 
 This avoids re-downloading model weights for every new song/output folder.
 
@@ -28,37 +28,37 @@ This avoids re-downloading model weights for every new song/output folder.
 ### 1. Separate only
 
 ```powershell
-python d:\domiso\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\domiso\audio_pipeline" --stage separate
+python d:\lyrio\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\lyrio\audio_pipeline" --stage separate
 ```
 
 ### 2. Check progress/status
 
 ```powershell
-python d:\domiso\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\domiso\audio_pipeline" --status-only
+python d:\lyrio\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\lyrio\audio_pipeline" --status-only
 ```
 
 ### 3. Transcribe vocals only
 
 ```powershell
-python d:\domiso\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\domiso\audio_pipeline" --stage transcribe --transcribe-stems vocals
+python d:\lyrio\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\lyrio\audio_pipeline" --stage transcribe --transcribe-stems vocals
 ```
 
 ### 4. Transcribe accompaniment only
 
 ```powershell
-python d:\domiso\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\domiso\audio_pipeline" --stage transcribe --transcribe-stems other
+python d:\lyrio\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\lyrio\audio_pipeline" --stage transcribe --transcribe-stems other
 ```
 
 ### 5. Merge existing stem MIDIs
 
 ```powershell
-python d:\domiso\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\domiso\audio_pipeline" --stage merge --transcribe-stems vocals other
+python d:\lyrio\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\lyrio\audio_pipeline" --stage merge --transcribe-stems vocals other
 ```
 
-### 6. Send merged MIDI to DoMiSo
+### 6. Send merged MIDI to Lyrio
 
 ```powershell
-python d:\domiso\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\domiso\audio_pipeline" --stage domiso --run-domiso-on merged
+python d:\lyrio\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\lyrio\audio_pipeline" --stage lyrio --run-lyrio-on merged
 ```
 
 ## Fast Resume Behavior
@@ -74,7 +74,7 @@ That means:
 If you want to force regeneration:
 
 ```powershell
-python d:\domiso\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\domiso\audio_pipeline" --no-resume
+python d:\lyrio\tools\audio_to_midi_pipeline.py "D:\path\song.mp3" --out-dir "d:\lyrio\audio_pipeline" --no-resume
 ```
 
 ## Current Presets
@@ -115,5 +115,5 @@ This report tracks:
 - separation status
 - per-stem transcription status
 - merge status
-- DoMiSo generation status
+- Lyrio generation status
 - produced file paths

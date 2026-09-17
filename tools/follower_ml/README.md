@@ -1,11 +1,11 @@
-# Domiso causal follower model
+# Lyrio causal follower model
 
-This package trains the acoustic part of Domiso's F4 melody follower.  The
+This package trains the acoustic part of Lyrio's F4 melody follower.  The
 network is deliberately limited to the 21 Genshin keys and is causal: it never
 uses future audio.  Score following and output safety stay outside the model.
 
 The licensed development samples come from `Specy/genshin-music` (MIT).  The
-source MP3 files and generated training cache are not included in a Domiso
+source MP3 files and generated training cache are not included in a Lyrio
 release.  Only the trained ONNX model and its manifest are distributable
 runtime assets.
 

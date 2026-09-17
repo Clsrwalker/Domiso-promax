@@ -24,7 +24,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "artifacts/f4-memory-466/ahk")
     args = parser.parse_args()
-    path = ROOT / "Domiso/F4Memory.ahk"
+    path = ROOT / "Lyrio/F4Memory.ahk"
     source = path.read_text(encoding="utf-8-sig")
     bodies = functions(source)
     harness = Path(__file__).with_name("f4_memory_self_test.ahk").read_text(encoding="utf-8-sig")
@@ -32,10 +32,10 @@ def main():
     harness = harness.replace("; __MEMORY_FUNCTIONS__", "\n\n".join(
         [body for name, body in bodies.items() if name not in STUBBED]
         + [body for name, (_, body) in core.items() if name not in bodies]))
-    with tempfile.TemporaryDirectory(prefix="domiso-f4-memory-test-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="lyrio-f4-memory-test-") as temporary:
         script = Path(temporary) / "isolated-memory.ahk"
         script.write_text(harness, encoding="utf-8-sig")
-        result = subprocess.run([str(ROOT / "Domiso/ahk_compiler/AutoHotkeyU64.exe"),
+        result = subprocess.run([str(ROOT / "Lyrio/ahk_compiler/AutoHotkeyU64.exe"),
                                  "/ErrorStdOut", str(script)], cwd=temporary,
                                 capture_output=True, timeout=15,
                                 creationflags=subprocess.CREATE_NO_WINDOW)

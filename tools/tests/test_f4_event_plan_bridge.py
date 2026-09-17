@@ -84,7 +84,7 @@ def payloads():
 
 def production_closure(snapshot=None):
     all_functions = {}
-    for path in [*sorted((ROOT / "Domiso").glob("Ensemble*.ahk")), ROOT / "Domiso/F4Memory.ahk"]:
+    for path in [*sorted((ROOT / "Lyrio").glob("Ensemble*.ahk")), ROOT / "Lyrio/F4Memory.ahk"]:
         for name, body in functions(path.read_text(encoding="utf-8-sig")).items():
             if name in all_functions:
                 raise AssertionError(f"Duplicate production function {name}")
@@ -123,14 +123,14 @@ def main():
     template = Path(__file__).with_name("f4_event_plan_self_test.ahk").read_text(encoding="utf-8-sig")
     script = template.replace("; __PRODUCTION_FUNCTIONS__", "\n\n".join(body for _, body in needed.values()))
     (args.out / "serialized-events.txt").write_bytes(wire)
-    with tempfile.TemporaryDirectory(prefix="domiso-f4-event-plan-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="lyrio-f4-event-plan-") as tmp:
         temporary = Path(tmp)
         target = temporary / "f4_event_plan.ahk"
         target.write_text(script, encoding="utf-8-sig")
         data = temporary / "events.txt"
         data.write_bytes(wire)
         plans = temporary / "plans.tsv"
-        process = subprocess.run([str(ROOT / "Domiso/ahk_compiler/AutoHotkeyU64.exe"), "/ErrorStdOut",
+        process = subprocess.run([str(ROOT / "Lyrio/ahk_compiler/AutoHotkeyU64.exe"), "/ErrorStdOut",
                                   str(target), str(data), str(plans)],
                                  cwd=temporary, capture_output=True, timeout=15,
                                  creationflags=subprocess.CREATE_NO_WINDOW)

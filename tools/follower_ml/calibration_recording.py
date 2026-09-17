@@ -130,7 +130,7 @@ class OwnOnlyRecording:
         if len(self.events) >= self.config.max_events:
             raise RecordingLimitReached("maximum note journal size reached")
         if isinstance(note, bool) or int(note) != note or not 0 <= note < NOTE_COUNT:
-            raise ValueError("note must be a Domiso index from 0 through 20")
+            raise ValueError("note must be a Lyrio index from 0 through 20")
         sent_ms, uncertainty_ms = self._time(sent_ms), float(uncertainty_ms)
         if not math.isfinite(uncertainty_ms) or uncertainty_ms < 0:
             raise ValueError("invalid note timestamp uncertainty")

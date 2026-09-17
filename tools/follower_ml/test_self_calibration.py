@@ -124,7 +124,7 @@ def run_checks(bank: TemplateBank, output_dir: Path | None = None) -> dict:
     contaminated[start:start + len(foreign)] += foreign
     rejected.append(expect_rejected(lambda: build_calibration(contaminated, SAMPLE_RATE, 0, trials, bank, own_only=True), "inconsistent second-source tail"))
 
-    with tempfile.TemporaryDirectory(prefix="domiso-self-calibration-") as folder:
+    with tempfile.TemporaryDirectory(prefix="lyrio-self-calibration-") as folder:
         from scipy.io import wavfile
         folder = Path(folder)
         filename = profile.save(folder / "own-profile.json")

@@ -15,8 +15,8 @@ def main() -> int:
     output.mkdir(parents=True, exist_ok=True)
     main_text = harness.MAIN.read_text(encoding="utf-8-sig")
     bridge = harness.BRIDGE.read_text(encoding="utf-8-sig")
-    profiles = (harness.ROOT / "Domiso" / "GameProfiles.ahk").read_text(encoding="utf-8-sig")
-    ensemble = (harness.ROOT / "Domiso" / "EnsembleScore.ahk").read_text(encoding="utf-8-sig")
+    profiles = (harness.ROOT / "Lyrio" / "GameProfiles.ahk").read_text(encoding="utf-8-sig")
+    ensemble = (harness.ROOT / "Lyrio" / "EnsembleScore.ahk").read_text(encoding="utf-8-sig")
     available = harness.functions(ensemble) | harness.functions(profiles) | harness.functions(main_text)
     stubs = harness.STUBBED - {"analyseNotes", "ensemble_score_snapshot_refresh"}
     selected, pending = {}, harness.ROOT_FUNCTIONS + ["analyseNotes", "ensemble_score_snapshot_refresh"]
@@ -57,13 +57,13 @@ for _, count in [10000,50000]
     template = template[:start] + benchmark + template[end:]
     template = template.replace("__ACTUAL_FUNCTIONS__", "\n\n".join(selected.values()))
     template = template.replace("__ACTUAL_LABELS__", "\n\n".join(labels))
-    template = template.replace("__BRIDGE__", str(harness.BRIDGE)).replace("__MUSIC__", str(harness.ROOT/"Domiso"/"lib"/"Music.ahk"))
+    template = template.replace("__BRIDGE__", str(harness.BRIDGE)).replace("__MUSIC__", str(harness.ROOT/"Lyrio"/"lib"/"Music.ahk"))
     template += "\nlog_write(text, level:=1) {\n}\n"
     (output/"harness.ahk").write_text(template, encoding="utf-8-sig")
-    with tempfile.TemporaryDirectory(prefix="domiso-native-benchmark-") as directory:
+    with tempfile.TemporaryDirectory(prefix="lyrio-native-benchmark-") as directory:
         path = Path(directory)/"benchmark.ahk"
         path.write_text(template, encoding="utf-8-sig")
-        result = subprocess.run([str(harness.ROOT/"Domiso"/"ahk_compiler"/"AutoHotkeyU64.exe"), "/ErrorStdOut", str(path)], cwd=directory,
+        result = subprocess.run([str(harness.ROOT/"Lyrio"/"ahk_compiler"/"AutoHotkeyU64.exe"), "/ErrorStdOut", str(path)], cwd=directory,
                                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=55)
         (output/"result.log").write_text(result.stdout+result.stderr, encoding="utf-8")
         print(result.stdout+result.stderr, end="")

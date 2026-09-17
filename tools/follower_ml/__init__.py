@@ -1,2 +1,2 @@
-"""Domiso's causal 21-key Genshin melody follower training package."""
+"""Lyrio's causal 21-key Genshin melody follower training package."""
 

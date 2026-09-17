@@ -43,7 +43,7 @@ NOTE_FREQUENCIES = np.asarray(
 
 
 def file_number_to_note_index(file_number: int) -> int:
-    """Map Specy/genshin-music's high/middle/low file order to Domiso 0..20."""
+    """Map Specy/genshin-music's high/middle/low file order to Lyrio 0..20."""
     if not 0 <= file_number < NOTE_COUNT:
         raise ValueError(f"invalid source note number: {file_number}")
     if file_number <= 6:

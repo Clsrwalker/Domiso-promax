@@ -5,7 +5,7 @@ param(
 
     [Parameter()]
     [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version = '4.6.6',
+    [string]$Version = '1.0.0',
 
     [Parameter()]
     [string]$AcousticBankPath,
@@ -22,15 +22,15 @@ $scriptRoot = [System.IO.Path]::GetDirectoryName(
     [System.IO.Path]::GetFullPath($PSCommandPath)
 )
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $scriptRoot '..'))
-$modelRoot = Join-Path $repoRoot 'Domiso\follower_runtime\models'
-$notice = Join-Path $repoRoot 'Domiso\follower_runtime\THIRD_PARTY_NOTICES.txt'
-$specyLicense = Join-Path $repoRoot 'Domiso\follower_runtime\LICENSE-Specy.txt'
+$modelRoot = Join-Path $repoRoot 'Lyrio\follower_runtime\models'
+$notice = Join-Path $repoRoot 'Lyrio\follower_runtime\THIRD_PARTY_NOTICES.txt'
+$specyLicense = Join-Path $repoRoot 'Lyrio\follower_runtime\LICENSE-Specy.txt'
 $entry = Join-Path $scriptRoot 'follower_ml\runtime_entry.py'
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {
-    $OutputPath = Join-Path $repoRoot "Domiso\follower_runtime\DomisoFollowerHost_v$Version.exe"
+    $OutputPath = Join-Path $repoRoot "Lyrio\follower_runtime\LyrioFollowerHost_v$Version.exe"
 }
 if ([string]::IsNullOrWhiteSpace($AcousticBankPath)) {
-    $AcousticBankPath = Join-Path $repoRoot 'artifacts\f4-optimization-20260915\acoustic_templates.npz'
+    $AcousticBankPath = Join-Path $repoRoot 'Lyrio\follower_runtime\models\acoustic_templates.npz'
 }
 $AcousticBankPath = [System.IO.Path]::GetFullPath($AcousticBankPath)
 $OutputPath = [System.IO.Path]::GetFullPath($OutputPath)
@@ -93,12 +93,12 @@ $resource = @"
 VSVersionInfo(
   ffi=FixedFileInfo(filevers=($versionTuple), prodvers=($versionTuple), mask=0x3f, flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
   kids=[StringFileInfo([StringTable('040904B0', [
-    StringStruct('CompanyName', 'Domiso'),
-    StringStruct('FileDescription', 'Domiso Follower Host'),
+    StringStruct('CompanyName', 'Lyrio'),
+    StringStruct('FileDescription', 'Lyrio Follower Host'),
     StringStruct('FileVersion', '$Version.0'),
     StringStruct('InternalName', '$outputName'),
     StringStruct('OriginalFilename', '$outputName.exe'),
-    StringStruct('ProductName', 'Domiso Live Ensemble'),
+    StringStruct('ProductName', 'Lyrio'),
     StringStruct('ProductVersion', '$Version.0')
   ])]), VarFileInfo([VarStruct('Translation', [1033, 1200])])]
 )

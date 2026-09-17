@@ -73,7 +73,7 @@ def fixture_recorder(job, target_notes, publish):
 
 def run_checks():
     checks=[]
-    with tempfile.TemporaryDirectory(prefix="domiso-calibration-host-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="lyrio-calibration-host-") as temporary:
         root=Path(temporary)
         folder=root/"controller"
         job=jobs.CalibrationJob.parse(raw_job(folder),folder/"job.json")

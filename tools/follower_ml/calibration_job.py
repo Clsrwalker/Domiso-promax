@@ -37,13 +37,13 @@ def atomic_json(path: Path, value: dict) -> None:
 def bundled_bank_path() -> Path:
     if hasattr(sys, "_MEIPASS"):
         return Path(sys._MEIPASS) / "follower_assets" / "acoustic_templates.npz"
-    return Path(__file__).resolve().parents[2] / "artifacts/f4-optimization-20260915/acoustic_templates.npz"
+    return Path(__file__).resolve().parents[2] / "Lyrio/follower_runtime/models/acoustic_templates.npz"
 
 
 def bundled_manifest_path() -> Path:
     if hasattr(sys, "_MEIPASS"):
         return Path(sys._MEIPASS) / "follower_models" / "manifest.json"
-    return Path(__file__).resolve().parents[2] / "Domiso/follower_runtime/models/manifest.json"
+    return Path(__file__).resolve().parents[2] / "Lyrio/follower_runtime/models/manifest.json"
 
 
 def absolute_path(value, name: str) -> Path:

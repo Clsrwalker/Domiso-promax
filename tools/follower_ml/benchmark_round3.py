@@ -223,7 +223,7 @@ def write_comparison(output: Path, label: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, default=ROOT / "artifacts/follower_ml/assets")
-    parser.add_argument("--manifest", type=Path, default=ROOT / "Domiso/follower_runtime/models/manifest.json")
+    parser.add_argument("--manifest", type=Path, default=ROOT / "Lyrio/follower_runtime/models/manifest.json")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--runtime", type=Path)
     parser.add_argument("--label", default="baseline")

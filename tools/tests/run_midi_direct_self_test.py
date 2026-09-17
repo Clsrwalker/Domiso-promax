@@ -17,8 +17,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MAIN = ROOT / "Domiso" / "DoMiSo.ahk"
-BRIDGE = ROOT / "Domiso" / "MidiDirect.ahk"
+MAIN = ROOT / "Lyrio" / "Lyrio.ahk"
+BRIDGE = ROOT / "Lyrio" / "MidiDirect.ahk"
 TEMPLATE = Path(__file__).with_name("midi_direct_self_test.ahk")
 ROOT_FUNCTIONS = """genshin_array_sort optimize_genshin_play_array
 voice_parse_begin voice_record_note voice_resolve_finalize voice_event_allowed
@@ -107,7 +107,7 @@ def label_block(text: str, start: str, end_pattern: str) -> str:
 
 def build_fixture(path: Path) -> tuple[str, str]:
     source_hash = hashlib.sha256(b"isolated MIDI bridge fixture").hexdigest()
-    rows = ["DOMISO_EVENTS\t1"]
+    rows = ["LYRIO_EVENTS\t1"]
     metadata = {
         "duration_ms": "3500.500", "bpm": "120", "note_count": "4", "event_count": "4",
         "recipe": "literal_melodylock", "profile": "literal_melodylock", "target": "genshin",
@@ -163,10 +163,10 @@ def main() -> int:
     case_path = packaged_cases(args.engine.resolve(), args.fixture.resolve(), args.out.resolve()/"packaged-output") if args.engine else None
     main_text = MAIN.read_text(encoding="utf-8-sig")
     bridge_text = BRIDGE.read_text(encoding="utf-8-sig")
-    profile_text = (ROOT / "Domiso" / "GameProfiles.ahk").read_text(encoding="utf-8-sig")
-    ensemble_text = (ROOT / "Domiso" / "EnsembleScore.ahk").read_text(encoding="utf-8-sig")
-    human_text = (ROOT / "Domiso" / "HumanPerformance.ahk").read_text(encoding="utf-8-sig")
-    playback_text = (ROOT / "Domiso" / "HumanPlayback.ahk").read_text(encoding="utf-8-sig")
+    profile_text = (ROOT / "Lyrio" / "GameProfiles.ahk").read_text(encoding="utf-8-sig")
+    ensemble_text = (ROOT / "Lyrio" / "EnsembleScore.ahk").read_text(encoding="utf-8-sig")
+    human_text = (ROOT / "Lyrio" / "HumanPerformance.ahk").read_text(encoding="utf-8-sig")
+    playback_text = (ROOT / "Lyrio" / "HumanPlayback.ahk").read_text(encoding="utf-8-sig")
     available = functions(ensemble_text) | functions(profile_text) | functions(main_text) | functions(human_text) | functions(playback_text)
     selected = {}
     pending = list(ROOT_FUNCTIONS)
@@ -198,7 +198,7 @@ def main() -> int:
         "bridge_sha256": hashlib.sha256(bridge_text.encode()).hexdigest(),
         "profiles_sha256": hashlib.sha256(profile_text.encode()).hexdigest(),
         "ensemble_score_sha256": hashlib.sha256(ensemble_text.encode()).hexdigest(),
-        "music_sha256": hashlib.sha256((ROOT / "Domiso" / "lib" / "Music.ahk").read_bytes()).hexdigest(),
+        "music_sha256": hashlib.sha256((ROOT / "Lyrio" / "lib" / "Music.ahk").read_bytes()).hexdigest(),
         "actual_functions": sorted(selected), "stubbed_boundaries": sorted(STUBBED),
         "actual_labels": ["func_hotkey_play/func_start_play_dispatch", "genshin_main", "func_btn_listen_stop"],
         "packaged_engine": str(args.engine.resolve()) if args.engine else None,
@@ -212,7 +212,7 @@ def main() -> int:
     selected = {name: isolate_foreground(code) for name, code in selected.items()}
     labels = [isolate_foreground(code) for code in labels]
     (args.out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    with tempfile.TemporaryDirectory(prefix="domiso-midi-native-test-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="lyrio-midi-native-test-") as temporary:
         temporary = Path(temporary)
         source_hash, _ = build_fixture(temporary / "valid.events")
         (temporary / "source.bin").write_bytes(b"isolated MIDI bridge fixture")
@@ -229,13 +229,13 @@ def main() -> int:
             template = template.replace("__BRIDGE__", str(isolated_path))
         else:
             template = template.replace("__BRIDGE__", str(BRIDGE))
-        template = template.replace("__MUSIC__", str(ROOT / "Domiso" / "lib" / "Music.ahk"))
+        template = template.replace("__MUSIC__", str(ROOT / "Lyrio" / "lib" / "Music.ahk"))
         script = temporary / "test.ahk"
         script.write_text(template, encoding="utf-8-sig")
         print(f"Native harness: {script}", flush=True)
         # Keep a reviewable generated snapshot, but execute only in the temporary cwd.
         (args.out / "harness-snapshot.ahk").write_text(template, encoding="utf-8-sig")
-        command = [str(ROOT / "Domiso" / "ahk_compiler" / "AutoHotkeyU64.exe"), "/ErrorStdOut", str(script), sys.executable, str(args.engine.resolve()) if args.engine else "", str(case_path) if case_path else "", str(args.fixture.resolve()) if args.engine else ""]
+        command = [str(ROOT / "Lyrio" / "ahk_compiler" / "AutoHotkeyU64.exe"), "/ErrorStdOut", str(script), sys.executable, str(args.engine.resolve()) if args.engine else "", str(case_path) if case_path else "", str(args.fixture.resolve()) if args.engine else ""]
         try:
             proc = subprocess.run(command, cwd=temporary, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=45)
         except subprocess.TimeoutExpired as error:

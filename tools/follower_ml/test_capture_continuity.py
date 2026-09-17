@@ -129,7 +129,7 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     bank_path = root / "artifacts/f4-optimization-20260915/acoustic_templates.npz"
-    manifest = root / "Domiso/follower_runtime/models/manifest.json"
+    manifest = root / "Lyrio/follower_runtime/models/manifest.json"
     bank = TemplateBank.load(bank_path)
     model = load_runtime_manifest(manifest, "Lyre")
     cases = [run_case(bank, model, rate, channels, mode)

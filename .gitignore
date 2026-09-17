@@ -60,3 +60,12 @@ third_party/
 # Keep the Domiso AutoHotkey compiler toolchain so Windows builds work after clone.
 !Domiso/ahk_compiler/
 !Domiso/ahk_compiler/**
+
+# Lyrio renamed product and historical Domiso build directories
+!Lyrio/follower_runtime/models/*.onnx
+Lyrio/follower_runtime/*.build-manifest.json
+Lyrio/ui_runtime/build-manifest.json
+!Lyrio/ahk_compiler/
+!Lyrio/ahk_compiler/**
+Domiso/follower_runtime/
+Domiso/ui_runtime/

@@ -266,7 +266,7 @@ def report_table(output: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, default=ROOT / "artifacts/follower_ml/assets")
-    parser.add_argument("--manifest", type=Path, default=ROOT / "Domiso/follower_runtime/models/manifest.json")
+    parser.add_argument("--manifest", type=Path, default=ROOT / "Lyrio/follower_runtime/models/manifest.json")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--v1", type=Path, default=DEFAULT_OUTPUT / "v1_source/runtime.py")
     parser.add_argument("--runtime", type=Path, default=ROOT / "tools/follower_ml/runtime.py")

@@ -109,7 +109,7 @@ def evaluate(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Train Domiso's causal 21-key follower.")
+    parser = argparse.ArgumentParser(description="Train Lyrio's causal 21-key follower.")
     parser.add_argument("asset_root", type=Path)
     parser.add_argument("output_root", type=Path)
     parser.add_argument("--epochs", type=int, default=12)

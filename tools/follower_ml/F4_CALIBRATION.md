@@ -4,7 +4,7 @@
 
 ## 1. 录制自己的乐器
 
-在 `D:\domiso` 运行以下命令。把示例 `1234` 换成真实游戏进程 ID，把 `Lyre` 换成自己的乐器：`Lyre` 风物之诗琴、`HarmonicKey` 谐律键琴、`LeapingSpiritPiano` 跃律琴。
+在 `D:\lyrio` 运行以下命令。把示例 `1234` 换成真实游戏进程 ID，把 `Lyre` 换成自己的乐器：`Lyre` 风物之诗琴、`HarmonicKey` 谐律键琴、`LeapingSpiritPiano` 跃律琴。
 
 ```powershell
 python -m tools.follower_ml.calibration_recording --game-pid 1234 --instrument Lyre --own-only --output artifacts/my-own-calibration

@@ -5,11 +5,11 @@
 SetBatchLines, -1
 FileEncoding, UTF-8
 OnError(Func("hud_test_unhandled_error"))
-#Include %A_ScriptDir%\..\..\Domiso\lib\Gdip.ahk
-#Include %A_ScriptDir%\..\..\Domiso\GameHud.ahk
+#Include %A_ScriptDir%\..\..\Lyrio\lib\Gdip.ahk
+#Include %A_ScriptDir%\..\..\Lyrio\GameHud.ahk
 
 failures := [], assertions := 0
-fixtureIni := A_Temp "\domiso-hud-test-" DllCall("GetCurrentProcessId") ".ini"
+fixtureIni := A_Temp "\lyrio-hud-test-" DllCall("GetCurrentProcessId") ".ini"
 IniWrite, 0, %fixtureIni%, gamehud, enabled
 assert(game_hud_init(fixtureIni, 0), "GDI+ initialization")
 assert(!game_hud.enabled, "isolated saved preference loaded")

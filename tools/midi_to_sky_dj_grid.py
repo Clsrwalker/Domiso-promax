@@ -2,7 +2,7 @@
 """
 Convert a MIDI file into a Sky DJ 4x4x8 grid text.
 
-The output is a visual grid, not a Domiso playback score:
+The output is a visual grid, not a Lyrio playback score:
 - 4 instruments/layers
 - fixed layer roles: piano, violin, percussion, flute
 - each layer has 4 bars by default

@@ -126,7 +126,7 @@ def base_cases():
     throws(ValueError, unsupported.export_audio)
     checks.append("audio duration, packet journal and note journal bounded; changed or unmatched rates rejected")
 
-    with tempfile.TemporaryDirectory(prefix="domiso-calibration-recording-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="lyrio-calibration-recording-") as tmp:
         candidate = session()
         candidate.note_down(2, 10400.)
         candidate.note_down(2, 11200.)
@@ -182,7 +182,7 @@ def integration_48k(bank):
     streamed = np.concatenate(converted)
     assert np.array_equal(recording.export_audio(), streamed)
     assert abs(recording.wav_origin_ms - (base - 29/48)) < 1e-9
-    with tempfile.TemporaryDirectory(prefix="domiso-calibration-48k-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="lyrio-calibration-48k-") as tmp:
         tmp = Path(tmp)
         report = recording.save(tmp)
         assert len(report["trials"]) == 2 and report["minimum_trials_met"]

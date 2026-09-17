@@ -29,7 +29,7 @@ def run_checks(bank: TemplateBank) -> dict:
     report: dict = {"scope": "offline unit/sample regression; source notes are not held-out recordings"}
     # Persistence preserves inference and includes actual source lengths, not
     # padded zeros masquerading as measured reference duration.
-    with tempfile.TemporaryDirectory(prefix="domiso-acoustic-") as directory:
+    with tempfile.TemporaryDirectory(prefix="lyrio-acoustic-") as directory:
         path = Path(directory) / "bank.npz"
         bank.save(path)
         restored = TemplateBank.load(path)

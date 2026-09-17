@@ -160,7 +160,7 @@ def run_phase(bank, manifest, instrument, path, notes, onsets, *, sync, own_rend
 
 def run(root, output_dir):
     bank_path = root / "artifacts/f4-optimization-20260915/acoustic_templates.npz"
-    manifest = root / "Domiso/follower_runtime/models/manifest.json"
+    manifest = root / "Lyrio/follower_runtime/models/manifest.json"
     bank = TemplateBank.load(bank_path)
     sources = [root / "tools/follower_ml" / name for name in
                ("runtime.py", "echo_reference.py", "heard_melody.py", "predictive_memory.py")]
@@ -168,7 +168,7 @@ def run(root, output_dir):
     cases = []
     jitter = np.asarray(([0., 3., -2., 1., -3., 2., 0., -1.]*4))
     varied_times = 400 + (BASE_ONSETS-400)*1.08 + jitter
-    with tempfile.TemporaryDirectory(prefix="domiso-memory-pipeline-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="lyrio-memory-pipeline-") as temporary:
         temporary = Path(temporary)
         for instrument, name in enumerate(INSTRUMENTS):
             training = temporary / (name+"_learn.sqlite")

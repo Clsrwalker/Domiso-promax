@@ -484,7 +484,7 @@ def write_feedback_report(output: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", type=Path, default=ROOT / "artifacts/follower_ml/assets")
-    parser.add_argument("--manifest", type=Path, default=ROOT / "Domiso/follower_runtime/models/manifest.json")
+    parser.add_argument("--manifest", type=Path, default=ROOT / "Lyrio/follower_runtime/models/manifest.json")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--baseline", type=Path, default=DEFAULT_OUTPUT / "runtime_baseline.py")
     parser.add_argument("--prototype", type=Path, default=ROOT / "tools/follower_ml/runtime.py")

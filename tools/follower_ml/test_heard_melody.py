@@ -290,7 +290,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="domiso-heard-test-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="lyrio-heard-test-") as temporary:
         directory = Path(temporary)
         checks = [check_persistence(directory), check_cancellation(), check_ambiguity(),
                   check_learning_filters(directory), check_storage(directory), check_weak_query()]

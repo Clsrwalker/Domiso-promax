@@ -24,7 +24,7 @@ yihuan_play_hold_min_ms := 150, yihuan_play_same_key_gap_ms := 30
 yihuan_play_key_delay_ms := -1, yihuan_play_press_ms := -1
 playback_total_ms := 0, playback_seek_ms := 0, playback_pending_seek_ms := 0
 global_mode := 1, gui_id := -1, gDebug := 0, nonAdmin := 0, midi_device := 1
-domiso_active_hwnd := 1, live_speed_smoothing_ms := 120
+lyrio_active_hwnd := 1, live_speed_smoothing_ms := 120
 live_phase_smoothing_ms := 60, live_phase_kp := 0.45, live_phase_max_rate := 0.05
 live_phase_held_max_rate := 0.1, live_phase_deadband_ms := 1.5
 human_play_test_force := 0, human_play_forced_action := ""

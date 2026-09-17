@@ -14,10 +14,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$domisoRoot = Join-Path $repoRoot 'Domiso'
-$ahkPath = Join-Path $domisoRoot 'ahk_compiler\AutoHotkeyU64.exe'
-$sourcePath = Join-Path $domisoRoot 'DoMiSo.ahk'
-$manifestPath = Join-Path $domisoRoot 'follower_runtime\models\manifest.json'
+$lyrioRoot = Join-Path $repoRoot 'Lyrio'
+$ahkPath = Join-Path $lyrioRoot 'ahk_compiler\AutoHotkeyU64.exe'
+$sourcePath = Join-Path $lyrioRoot 'Lyrio.ahk'
+$manifestPath = Join-Path $lyrioRoot 'follower_runtime\models\manifest.json'
 if ([string]::IsNullOrWhiteSpace($PythonPath)) {
     $PythonPath = (Get-Command python -CommandType Application -ErrorAction Stop).Source
 }
@@ -101,13 +101,13 @@ if ($JointTiming) {
     $launchArguments += '--f4-joint-calibrated-echo'
     Write-Output 'Joint timing experiment enabled. Later volume/room changes and missing rendered notes remain known failure cases.'
 }
-Write-Output "Own instrument: $SelfInstrument (Same follows the peer instrument selected in Domiso)"
+Write-Output "Own instrument: $SelfInstrument (Same follows the peer instrument selected in Lyrio)"
 Write-Output 'Peer instrument: select it in the existing F4 settings before following.'
 Write-Output 'Development source mode; existing release EXEs and settings are not replaced.'
 if ($CheckOnly) {
     Write-Output ('Launch: "{0}" {1}' -f $ahkPath, ($launchArguments -join ' '))
     return
 }
-# This launcher intentionally opens the interactive Domiso application.
-# Audio capture begins only when the user enables F4 inside Domiso.
-Start-Process -FilePath $ahkPath -ArgumentList $launchArguments -WorkingDirectory $domisoRoot -WindowStyle Normal
+# This launcher intentionally opens the interactive Lyrio application.
+# Audio capture begins only when the user enables F4 inside Lyrio.
+Start-Process -FilePath $ahkPath -ArgumentList $launchArguments -WorkingDirectory $lyrioRoot -WindowStyle Normal

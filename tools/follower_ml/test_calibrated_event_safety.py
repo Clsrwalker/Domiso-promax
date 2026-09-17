@@ -292,7 +292,7 @@ def run_checks(bank, model, profile, fixture_dir):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bank", type=Path, default=Path("artifacts/f4-optimization-20260915/acoustic_templates.npz"))
-    parser.add_argument("--manifest", type=Path, default=Path("Domiso/follower_runtime/models/manifest.json"))
+    parser.add_argument("--manifest", type=Path, default=Path("Lyrio/follower_runtime/models/manifest.json"))
     parser.add_argument("--profile", type=Path, default=Path("artifacts/f4-optimization-round2-20260915/derived_profiles/HarmonicKey_dry35.json"))
     parser.add_argument("--fixtures", type=Path, default=Path("artifacts/f4-optimization-round2-20260915/duet_fixtures"))
     parser.add_argument("--output", type=Path, default=Path("artifacts/f4-optimization-round3-20260915/calibrated_event_safety.json"))

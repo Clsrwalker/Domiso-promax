@@ -16,8 +16,8 @@ import mido
 
 DEFAULT_BACKEND_PYTHON = pathlib.Path(r"D:\basic-pitch\basic-pitch\.venv\Scripts\python.exe")
 DEFAULT_BASIC_PITCH_REPO = pathlib.Path(r"D:\basic-pitch\basic-pitch")
-DEFAULT_OUT_DIR = pathlib.Path(r"D:\domiso\audio_pipeline")
-DEFAULT_DEMUCS_CACHE_DIR = pathlib.Path(r"D:\domiso\third_party\demucs_cache\torch")
+DEFAULT_OUT_DIR = pathlib.Path(r"D:\lyrio\audio_pipeline")
+DEFAULT_DEMUCS_CACHE_DIR = pathlib.Path(r"D:\lyrio\third_party\demucs_cache\torch")
 
 
 @dataclass(frozen=True)
@@ -264,8 +264,8 @@ def print_status(report: Optional[dict], report_path: pathlib.Path) -> None:
     for stem_name, stem_status in stages.get("transcriptions", {}).items():
         print(f"stage_transcribe_{stem_name}={stem_status}")
     print(f"stage_merge={stages.get('merge', 'unknown')}")
-    for target, target_status in stages.get("domiso", {}).items():
-        print(f"stage_domiso_{target}={target_status}")
+    for target, target_status in stages.get("lyrio", {}).items():
+        print(f"stage_lyrio_{target}={target_status}")
 
 
 def ensure_stage_inputs(stage_name: str, inputs: Dict[str, pathlib.Path], required: List[str]) -> None:
@@ -277,7 +277,7 @@ def ensure_stage_inputs(stage_name: str, inputs: Dict[str, pathlib.Path], requir
 
 def main() -> None:
     ap = argparse.ArgumentParser(
-        description="Automatic pop-song pipeline: Demucs separation -> stem MIDI transcription -> optional merged MIDI / DoMiSo."
+        description="Automatic pop-song pipeline: Demucs separation -> stem MIDI transcription -> optional merged MIDI / Lyrio."
     )
     ap.add_argument("input_audio")
     ap.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
@@ -296,13 +296,13 @@ def main() -> None:
     ap.add_argument("--midi-tempo", type=float, default=120.0)
     ap.add_argument("--merge-midi", action="store_true", default=True)
     ap.add_argument("--no-merge-midi", action="store_false", dest="merge_midi")
-    ap.add_argument("--run-domiso-on", nargs="*", default=[], help="midi targets to run domiso_generate_all on: vocals other merged")
+    ap.add_argument("--run-lyrio-on", nargs="*", default=[], help="midi targets to run lyrio_generate_all on: vocals other merged")
     ap.add_argument("--resume", action="store_true", default=True, help="Reuse finished stems/MIDI files when they already exist.")
     ap.add_argument("--no-resume", action="store_false", dest="resume")
     ap.add_argument("--status-only", action="store_true", help="Print the current pipeline report and exit.")
     ap.add_argument(
         "--stage",
-        choices=["all", "separate", "transcribe", "merge", "domiso"],
+        choices=["all", "separate", "transcribe", "merge", "lyrio"],
         default="all",
         help="Run only one pipeline stage, or all stages.",
     )
@@ -318,7 +318,7 @@ def main() -> None:
     basic_pitch_repo = resolve_basic_pitch_repo(args.basic_pitch_repo)
     helper_script = pathlib.Path(__file__).with_name("audio_transcribe_basic_pitch.py")
     demucs_helper = pathlib.Path(__file__).with_name("audio_separate_demucs.py")
-    domiso_generate = pathlib.Path(__file__).with_name("domiso_generate_all.py")
+    lyrio_generate = pathlib.Path(__file__).with_name("lyrio_generate_all.py")
 
     song_dir = pathlib.Path(args.out_dir).expanduser().resolve() / song_base_name(input_audio)
     stems_root = song_dir / "stems"
@@ -344,7 +344,7 @@ def main() -> None:
             "separation": "pending",
             "transcriptions": {},
             "merge": "pending" if args.merge_midi else "disabled",
-            "domiso": {},
+            "lyrio": {},
         },
     }
     write_report(report_path, report)
@@ -489,43 +489,43 @@ def main() -> None:
         if merged_candidate.exists():
             generated_midis["merged"] = merged_candidate
 
-    domiso_outputs = {}
-    domiso_total = len(args.run_domiso_on)
-    if args.stage in {"all", "domiso"}:
-        if args.stage == "domiso":
-            for target in args.run_domiso_on:
+    lyrio_outputs = {}
+    lyrio_total = len(args.run_lyrio_on)
+    if args.stage in {"all", "lyrio"}:
+        if args.stage == "lyrio":
+            for target in args.run_lyrio_on:
                 midi_path = midi_root / f"{input_audio.stem}_{target}.mid"
                 if target == "merged":
                     midi_path = midi_root / f"{input_audio.stem}_merged.mid"
                 if midi_path.exists():
                     generated_midis[target] = midi_path
-        for index, target in enumerate(args.run_domiso_on, start=1):
+        for index, target in enumerate(args.run_lyrio_on, start=1):
             midi_path = generated_midis.get(target)
             if not midi_path:
                 continue
-            print(f"[4/4] Running DoMiSo generation {index}/{domiso_total}: {target} -> {midi_path.name}")
+            print(f"[4/4] Running Lyrio generation {index}/{lyrio_total}: {target} -> {midi_path.name}")
             run_cmd(
                 [
                     sys.executable,
-                    str(domiso_generate),
+                    str(lyrio_generate),
                     str(midi_path),
                     "--out-dir",
-                    str(pathlib.Path(r"D:\domiso\txt")),
+                    str(pathlib.Path(r"D:\lyrio\txt")),
                     "--report-dir",
-                    str(pathlib.Path(r"D:\domiso\txt")),
+                    str(pathlib.Path(r"D:\lyrio\txt")),
                 ]
                 ,
                 stream=True,
             )
-            domiso_outputs[target] = {
+            lyrio_outputs[target] = {
                 "input_midi": str(midi_path),
-                "out_dir": str(pathlib.Path(r"D:\domiso\txt")),
+                "out_dir": str(pathlib.Path(r"D:\lyrio\txt")),
             }
-            report["stages"]["domiso"][target] = "done"
+            report["stages"]["lyrio"][target] = "done"
             write_report(report_path, report)
-        if args.stage == "domiso":
+        if args.stage == "lyrio":
             report["status"] = "done"
-            report["domiso_outputs"] = domiso_outputs
+            report["lyrio_outputs"] = lyrio_outputs
             write_report(report_path, report)
             print(f"song_dir={song_dir}")
             print(f"report={report_path}")
@@ -535,7 +535,7 @@ def main() -> None:
     report["stems_found"] = {k: str(v) for k, v in stems.items()}
     report["generated_midis"] = {k: str(v) for k, v in generated_midis.items()}
     report["transcribe_logs"] = transcribe_logs
-    report["domiso_outputs"] = domiso_outputs
+    report["lyrio_outputs"] = lyrio_outputs
     write_report(report_path, report)
 
     print(f"song_dir={song_dir}")
