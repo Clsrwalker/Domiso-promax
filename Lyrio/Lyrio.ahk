@@ -854,6 +854,13 @@ human_play_self_test_fail(detail)
 
 txt_list_self_test()
 {
+	if(txt_list_guess_game("song_domiso_script_sky_melodylock_v1.txt", "genshin")!="sky"
+	|| txt_list_guess_game("song_domiso_script_sky8_handpan_v1.txt", "genshin")!="sky"
+	|| txt_list_guess_game("song_domiso_script_yihuan_restore36_v1.txt", "genshin")!="yihuan"
+	|| txt_list_path_matches_game("song_domiso_script_guitar_v1.txt", "genshin")
+	|| txt_list_path_matches_game("song_domiso_script_horn_v1.txt", "genshin")
+	|| txt_list_path_matches_game("song_domiso_script_literal_arranged_v1.txt", "genshin"))
+		txt_list_self_test_fail("legacy score filename classification")
 	if(txt_list_profile_section("yihuan")!="txtlist_yihuan"
 	|| txt_list_profile_section("genshin")!="txtlist_genshin"
 	|| txt_list_profile_section("sky")!="txtlist_sky")
@@ -3763,6 +3770,8 @@ txt_list_explicit_game(path)
 {
 	SplitPath, path, name
 	StringLower, lowerName, name
+	; Existing personal scores keep their original filenames after the rebrand.
+	lowerName := StrReplace(lowerName, "_domiso_script_", "_lyrio_script_")
 	if(InStr(lowerName, "_lyrio_script_sky"))
 		Return "sky"
 	if(InStr(lowerName, "_lyrio_script_yihuan"))
